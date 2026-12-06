@@ -94,6 +94,11 @@ body.noscopes main{grid-template-rows:minmax(0,1fr) 0}body.noscopes #strip{displ
 body:not(.resolve) .onlyRes,body.resolve .noRes{display:none!important}
 #drop{position:absolute;inset:8px;border:1px dashed var(--line2);border-radius:12px;display:none;align-items:center;justify-content:center;color:var(--t2);background:rgba(11,11,12,.7)}
 body.dragging #drop{display:flex}
+#empty{position:absolute;inset:0;display:grid;place-items:center;background:#0b0b0c;pointer-events:none;z-index:3}
+#empty[hidden],body.resolve #empty{display:none}
+#empty>div{width:400px;padding:32px;border:1px dashed var(--line2);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+#empty h2{margin:0;font-size:16px;font-weight:500}#empty p{margin:0;color:var(--t2);font-size:12px}#empty .btns{justify-content:center;pointer-events:auto}
+#empty small{color:var(--t3);font-size:12px}
 
 .panel{background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0}
 .ptabs{display:flex;align-items:center;gap:2px;padding:8px 8px 0;overflow:hidden;min-width:0}
@@ -316,6 +321,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <canvas id="qwinOv" aria-hidden="true"></canvas><!-- [qualifier window handle, 44] -->
     <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
     <div id="drop">Drop an image, video, .cube or grade file</div>
+    <div id="empty"><div><h2>Open a still or a clip to grade</h2><p>Drop an image, video, .cube LUT or saved grade anywhere in the window</p><div class="btns"><button class="btn primary" id="emptyOpen"><svg class="i"><use href="#i-open"/></svg>Open…</button><button class="btn" id="emptyChart">Use the test chart</button></div><small><kbd>⌘</kbd><kbd>O</kbd> open · <kbd>?</kbd> shortcuts</small></div></div>
   </div>
   <div id="strip">
     <div id="sgrip" title="Drag to resize the scopes"></div>
@@ -572,7 +578,7 @@ uniform float u_shExp, u_midExp, u_hiExp, u_pivot, u_satS, u_satM, u_satH, u_den
 uniform vec2 u_iso; // hue and width isolated by overlay 4
 uniform float u_exp, u_temp, u_tint, u_tone, u_contrast, u_sat, u_lookAmt, u_lutMix, u_lutN, u_skinHue, u_skinRot, u_skinSat;
 uniform float u_grain, u_hal, u_vig, u_seed, u_split, u_dither, u_bloom, u_lutSat, u_lutCon;
-uniform sampler2D u_still; uniform int u_wipe; // [stills/wipe, 44]
+uniform sampler2D u_still; uniform int u_wipe; uniform float u_stillR; // [stills/wipe, 44] u_stillR = frame aspect / still aspect
 uniform sampler2D u_hal1, u_hal2, u_hal3, u_blmTex; uniform int u_pass; uniform vec3 u_halS, u_gPx, u_pp;
 uniform mat3 u_fM; uniform vec3 u_fG, u_fO, u_fB, u_fW; // film stock: log-exposure matrix, per-channel slope, offset, black, white
 uniform vec2 u_res;
@@ -777,7 +783,9 @@ void main(){
   else if(u_guide==5){ float m = clamp(hl(v_uv)*4., 0., 1.); d = mix(vec3(dot(d,LW)*.25), vec3(1.,.55,.25), m); }
   else if(u_dither>0.){ vec2 fc=gl_FragCoord.xy+u_seed; d += (hash(fc+3.1)-hash(fc+9.7))/255.; } // 1 LSB triangular dither against banding
   /*Q_VIEW*/
-  if(v_uv.x < u_split) d = u_wipe==1 ? texture(u_still, v_uv).rgb : src; // [stills/wipe, 44] left of the line: stored still or original
+  if(v_uv.x < u_split){ // contain-fit: a still of another aspect is letterboxed in black, centred
+    vec2 su = v_uv - .5; if(u_stillR > 1.) su.x *= u_stillR; else su.y /= max(u_stillR, 1e-3); su += .5;
+    d = u_wipe==1 ? (all(greaterThanEqual(su, vec2(0.))) && all(lessThanEqual(su, vec2(1.))) ? texture(u_still, su).rgb : vec3(0.)) : src; } // [stills/wipe, 44] left of the line: stored still or original
   if(u_split>0. && u_split<1. && abs(v_uv.x-u_split)*u_res.x < 1.) d = vec3(1.);
   o = vec4(d,1.);
 }`;
@@ -1834,23 +1842,58 @@ async function readBundled(path){ // the app reads Resources/luts through the br
   const z = path.endsWith('.cube'), r = await fetch('luts/' + path + (z ? '.z' : '')); if(!r.ok) throw new Error(`Missing ${path}`);
   return z ? new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).text() : r.text(); // .cube stored raw-deflated
 }
+// Fast browsing: parsed LUTs are cached; hovering or arrow keys preview a LUT live, leaving the list (or Esc)
+// puts the applied one back; click or Enter applies it. Favourites (star, or F on a row) persist in localStorage.
+const lutCache = new Map(), libAll = () => LIB.flatMap(c => c.luts);
+const getLut = file => { if(!lutCache.has(file)) lutCache.set(file, readBundled(file).then(txt => ({txt, ...parseCube(txt)})).catch(e => { lutCache.delete(file); throw e; })); return lutCache.get(file); };
+let favs = []; try { favs = JSON.parse(localStorage.getItem('gh.lutFavs') || '[]'); } catch(e){}
+const isFav = f => favs.includes(f);
+function toggleFav(f){ favs = isFav(f) ? favs.filter(x => x !== f) : [...favs, f]; try { localStorage.setItem('gh.lutFavs', JSON.stringify(favs)); } catch(e){} libCats(); renderLib(); }
+function libCats(){ const cur = $('#libCat').value;
+  $('#libCat').innerHTML = `<option value="★">Favourites (${favs.length})</option>` + LIB.map(c => `<option value="${c.id}">${esc(c.label)} (${c.luts.length})</option>`).join('');
+  $('#libCat').value = cur || (favs.length ? '★' : LIB[0] && LIB[0].id); }
 function renderLib(){
   const q = $('#libQ').value.trim().toLowerCase(), cat = $('#libCat').value;
-  const groups = LIB.filter(c => q || c.id === cat).map(c => [c, c.luts.filter(l => !q || l.name.toLowerCase().includes(q))]).filter(g => g[1].length);
+  const groups = cat === '★' && !q ? [[{label: 'Favourites'}, libAll().filter(l => isFav(l.file))]]
+    : LIB.filter(c => q || c.id === cat).map(c => [c, c.luts.filter(l => !q || l.name.toLowerCase().includes(q))]).filter(g => g[1].length);
   $('#libList').innerHTML = groups.map(([c, ls]) => (q ? `<div class="grp">${esc(c.label)}</div>` : '') + ls.map(l =>
-    `<button role="option" aria-selected="${l.file === libActive}" data-f="${esc(l.file)}" class="${l.file === libActive ? 'on' : ''}" title="${esc(l.source)} · ${esc(l.license)}">${esc(l.name)}<small>${l.size}³</small></button>`).join('')).join('')
-    || `<div class="grp">${LIB.length ? 'No match' : 'Library not found'}</div>`;
+    `<button role="option" aria-selected="${l.file === libActive}" data-f="${esc(l.file)}" class="${l.file === libActive ? 'on' : ''}" title="${esc(l.source)} · ${esc(l.license)}">${esc(l.name)}<small>${l.size}³</small><span class="fav${isFav(l.file) ? ' on' : ''}" role="button" aria-label="Favourite" title="Favourite (F)">${isFav(l.file) ? '★' : '☆'}</span></button>`).join('')).join('')
+    || `<div class="grp">${!LIB.length ? 'Library not found' : cat === '★' && !q ? 'No favourites yet: star a LUT' : 'No match'}</div>`;
 }
-$('#libList').onclick = async e => {
-  const b = e.target.closest('button'); if(!b) return;
-  const l = LIB.flatMap(c => c.luts).find(x => x.file === b.dataset.f);
-  try { applyCube(await readBundled(l.file), l.name); libActive = l.file; renderLib(); status(`${l.name}  ·  ${l.source}, ${l.license}`); }
+let lutKept = null, pvFile = '', pvT = 0; // lutKept: the applied LUT while a preview shows
+function previewLut(file){
+  clearTimeout(pvT); pvFile = file;
+  pvT = setTimeout(async () => { // short delay: sweeping the pointer over the list does not load every row
+    try { const l = await getLut(file); if(pvFile !== file) return;
+      if(!lutKept) lutKept = {loaded: lutLoaded, lut: userLut};
+      uploadLUT(l.N, l.vals); lutLoaded = true; dirty = true; } catch(e){}
+  }, 40);
+}
+function endPreview(){ clearTimeout(pvT); pvFile = ''; if(!lutKept) return;
+  uploadLUT(lutKept.lut.N, lutKept.lut.vals); lutLoaded = lutKept.loaded; lutKept = null; dirty = true; }
+async function applyLib(file){
+  const l = libAll().find(x => x.file === file); if(!l) return;
+  try { const c = await getLut(file); lutKept = null; pvFile = ''; applyCube(c.txt, l.name); libActive = file; renderLib(); commit();
+    status(`${l.name}  ·  ${l.source}, ${l.license}`); $(`#libList button[data-f="${CSS.escape(file)}"]`)?.focus(); }
   catch(err){ status(err.message); }
+}
+$('#libList').onclick = e => { const b = e.target.closest('button'); if(!b) return;
+  if(e.target.closest('.fav')){ e.stopPropagation(); toggleFav(b.dataset.f); return; }
+  applyLib(b.dataset.f); };
+$('#libList').onpointerover = e => { const b = e.target.closest('button'); if(b && !e.target.closest('.fav')) previewLut(b.dataset.f); };
+$('#libList').onpointerleave = endPreview;
+$('#libList').onfocusin = e => { const b = e.target.closest('button'); if(b) previewLut(b.dataset.f); };
+$('#libList').onfocusout = e => { if(!$('#libList').contains(e.relatedTarget)) endPreview(); };
+$('#libList').onkeydown = e => {
+  const bs = [...$('#libList').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); const n = bs[Math.max(0, Math.min(bs.length-1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if(n){ n.focus(); n.scrollIntoView({block: 'nearest'}); previewLut(n.dataset.f); } }
+  else if(e.key === 'Enter' && i >= 0){ e.preventDefault(); applyLib(bs[i].dataset.f); }
+  else if(e.key === 'Escape'){ endPreview(); document.activeElement.blur(); }
+  else if((e.key === 'f' || e.key === 'F') && i >= 0){ e.preventDefault(); e.stopPropagation(); const f = bs[i].dataset.f; toggleFav(f); $(`#libList button[data-f="${CSS.escape(f)}"]`)?.focus(); }
 };
 $('#libCat').onchange = renderLib; $('#libQ').oninput = renderLib;
-const libReady = readBundled('index.json').then(t => {
-  LIB = JSON.parse(t); $('#libCat').innerHTML = LIB.map(c => `<option value="${c.id}">${esc(c.label)} (${c.luts.length})</option>`).join(''); renderLib();
-}).catch(renderLib);
+$('#libQ').onkeydown = e => { if(e.key === 'ArrowDown'){ e.preventDefault(); $('#libList button')?.focus(); } };
+const libReady = readBundled('index.json').then(t => { LIB = JSON.parse(t); libCats(); renderLib(); }).catch(renderLib);
 $('#cube').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) loadCube(f); };
 
 /* ---------- export ---------- */
@@ -2047,6 +2090,7 @@ const stillDummy = tex2D(gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1
 function stillBind(on){
   gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, stillSel ? stillSel.tex : stillDummy);
   gl.uniform1i(L('u_still'), 7); gl.uniform1i(L('u_wipe'), on && stillSel ? 1 : 0); gl.activeTexture(gl.TEXTURE0);
+  const fa = cv.width/cv.height; gl.uniform1f(L('u_stillR'), stillSel && stillSel.asp ? fa/stillSel.asp : 1); // wipe is on-screen only
 }
 function stillsSave(){
   const keep = stills.map(s => ({id: s.id, t: s.t, thumb: s.thumb, grade: s.grade}));
@@ -2075,7 +2119,7 @@ function grabStill(){
   const id = (stills.reduce((m, s) => Math.max(m, s.id), 0) || 0) + 1;
   const grade = JSON.parse(JSON.stringify(gradeObj()));
   if(grade.lut && grade.lut.cube && grade.lut.cube.length > 1e5) delete grade.lut; // big hand-loaded .cube: too large for localStorage; applying keeps the current LUT
-  stills.push({id, t: new Date().toISOString(), tex, thumb: thumbOf(cv, cv.width, cv.height), grade});
+  stills.push({id, t: new Date().toISOString(), tex, asp: cv.width/cv.height, thumb: thumbOf(cv, cv.width, cv.height), grade});
   stillsSave(); stillsView(); status(`Still ${id} grabbed. Click it to wipe against the current grade`);
 }
 function loadStills(){
@@ -2084,7 +2128,7 @@ function loadStills(){
     if(!s || !Number.isFinite(s.id) || typeof s.thumb !== 'string' || !s.thumb.startsWith('data:image/')) continue;
     const st = {id: s.id, t: s.t, thumb: s.thumb, grade: s.grade, tex: tex2D(gl.LINEAR)};
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    const im = new Image(); im.onload = () => { st.asp = im.naturalWidth/im.naturalHeight; gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); dirty = true; };
     im.src = s.thumb; stills.push(st);
   }
@@ -2100,7 +2144,8 @@ function setWipeSource(src){
     let tex = src, own = false;
     if(!(src instanceof WebGLTexture)){ tex = tex2D(gl.LINEAR); own = true; gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
-    wipeExt = {id: 'Ref', tex, own}; stillSel = wipeExt; S.cmp = 1;
+    const sw = src.naturalWidth || src.videoWidth || src.width, sh = src.naturalHeight || src.videoHeight || src.height;
+    wipeExt = {id: 'Ref', tex, own, asp: sw && sh ? sw/sh : 0}; stillSel = wipeExt; S.cmp = 1; // asp 0: a bare texture, shown as the frame's aspect
   }
   stillsView();
 }
@@ -2334,6 +2379,9 @@ function selfTest(){
 
 /* ---------- start ---------- */
 bakeCurves(); syncAll(); useChart(); commit();
+// First run: the chart renders underneath (scopes and self-tests need a source); the empty state covers it until real work starts.
+{ const hide = () => $('#empty').hidden = true, ss = setSource; setSource = (...a) => { hide(); return ss(...a); };
+  $('#emptyOpen').onclick = () => $('#file').click(); $('#emptyChart').onclick = () => { hide(); useChart(); }; }
 
 /* ---------- DaVinci Resolve node: the Grainhouse OFX plugin opens the app on its input frame ---------- */
 const RESOLVE = location.search.includes('resolve');

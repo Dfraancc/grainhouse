@@ -2,7 +2,7 @@
 // Grainhouse end-to-end regression: drives index.html in headless Chrome through every step with real clicks,
 // asserts no console errors, sane pixels (finite, not flat, changes when a control moves) and valid exports.
 // Run:  node tools/e2e/e2e.mjs [image ...]      (first time: cd tools/e2e && npm i)
-// Env:  GH_VIDEO=<mp4/mov> (default: an S-Log3 clip in ~/Downloads if present), GH_HEADED=1 to watch, GH_SHOTS=<dir> for screenshots.
+// Env:  GH_INDEX=<file> serves that file as index.html (test a frozen snapshot), GH_VIDEO=<mp4/mov> (default: an S-Log3 clip in ~/Downloads if present), GH_HEADED=1 to watch, GH_SHOTS=<dir> for screenshots.
 // Exit code 0 = all checks passed. Serves the repo itself on a free port, so it never clashes with anyone's http.server.
 import { chromium } from 'playwright-core';
 import http from 'node:http';
@@ -23,9 +23,10 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-e2e-'));
 // ---- static server for the repo ----
 const TYPES = {'.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.cube':'text/plain', '.png':'image/png', '.jpg':'image/jpeg'};
 const server = http.createServer((req, res) => {
-  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-  if(!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()){ res.writeHead(404); return res.end(); }
-  res.writeHead(200, {'content-type': TYPES[path.extname(p)] || 'application/octet-stream'}); fs.createReadStream(p).pipe(res);
+  const want = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  const p = process.env.GH_INDEX && want === path.join(ROOT, 'index.html') ? path.resolve(process.env.GH_INDEX) : want;
+  if(!want.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()){ res.writeHead(404); return res.end(); }
+  res.writeHead(200, {'content-type': TYPES[path.extname(want)] || 'application/octet-stream'}); fs.createReadStream(p).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
@@ -60,6 +61,10 @@ const stats = (page, x0 = 0, x1 = 1) => page.evaluate(async ([x0, x1]) => {
 }, [x0, x1]);
 const sane = (name, st) => check(`${name}: sane pixels`, st.w > 1 && st.std > 2 && st.y > 3 && st.y < 252 && [st.r, st.g, st.b].every(Number.isFinite),
   `mean ${st.r.toFixed(0)},${st.g.toFixed(0)},${st.b.toFixed(0)} std ${st.std.toFixed(1)} ${st.w}x${st.h}`);
+// One displayed pixel at (u, v) from the top left, as [r, g, b].
+const px = (page, u, v) => page.evaluate(async ([u, v]) => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const c = document.querySelector('#c'), t = document.createElement('canvas'); t.width = t.height = 1;
+  t.getContext('2d').drawImage(c, Math.floor(u*c.width), Math.floor(v*c.height), 1, 1, 0, 0, 1, 1); return [...t.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3); }, [u, v]);
 const diff = (a, b) => Math.abs(a.r-b.r) + Math.abs(a.g-b.g) + Math.abs(a.b-b.b);
 const snap = page => page.evaluate(() => snap());
 const shot = async (page, name) => { if(SHOTS){ fs.mkdirSync(SHOTS, {recursive: true}); await page.screenshot({path: path.join(SHOTS, name + '.png')}); } };
@@ -234,21 +239,18 @@ try {
     await page.click('#chartBtn'); await page.click('#resetBtn');
     // chart patches (1920x1080 source): skin #f2d0b8, blue #2f4fb0, grey ramp
     const SKIN = [(40+6*100+46)*1.5/1920, 260*1.5/1080], BLUE = [(40+2*100+46)*1.5/1920, 260*1.5/1080];
-    const px = (u, v) => page.evaluate(async ([u, v]) => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const c = document.querySelector('#c'), t = document.createElement('canvas'); t.width = t.height = 1;
-      t.getContext('2d').drawImage(c, Math.floor(u*c.width), Math.floor(v*c.height), 1, 1, 0, 0, 1, 1); return [...t.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3); }, [u, v]);
     const box = await page.locator('#c').boundingBox();
     await page.mouse.click(5, 500); await page.keyboard.press('KeyQ');
     check('Q opens qualifier panel', await page.isVisible('#qualP'));
-    const skin0 = await px(...SKIN), blue0 = await px(...BLUE);
+    const skin0 = await px(page, ...SKIN), blue0 = await px(page, ...BLUE);
     await page.click('#qPick'); await page.mouse.click(box.x + SKIN[0]*box.width, box.y + SKIN[1]*box.height);
     check('pick on skin keys it', await page.evaluate(() => S.qOn === 1 && Math.abs(S.qHue*360 - 24) < 10), `hue ${await page.evaluate(() => (S.qHue*360).toFixed(1))}°`);
     await page.mouse.move(5, 500); await page.keyboard.press('Shift+KeyH');
-    const mS = await px(...SKIN), mB = await px(...BLUE), view = await page.evaluate(() => S.qView);
+    const mS = await px(page, ...SKIN), mB = await px(page, ...BLUE), view = await page.evaluate(() => S.qView);
     check('⇧H matte: skin white, blue black', view === 2 && Math.min(...mS) > 200 && Math.max(...mB) < 30, `skin ${mS} blue ${mB}`);
     await page.selectOption('#qView', '0');
     await slide(page, '#g-qadj input[type=range]', 1.5); // qExp
-    const skin1 = await px(...SKIN), blue1 = await px(...BLUE), d = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
+    const skin1 = await px(page, ...SKIN), blue1 = await px(page, ...BLUE), d = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
     check('qualifier exposure changes only the keyed area', d(skin1, skin0) > 15 && d(blue1, blue0) <= 3, `skin Δ${d(skin1, skin0)} blue Δ${d(blue1, blue0)}`);
     const leak = await page.evaluate(() => { const blue = () => { const c = cv, w = c.width, h = c.height;
         renderTo(null, w, h, srcTex, {spatial:true, seed, dither:true}); // the exportPNG pass
@@ -271,6 +273,22 @@ try {
     await page.click('#qReset'); await page.keyboard.press('KeyQ');
     noNewErrors('qualifier', e0); e0 = errors.length;
   } else check('qualifier', true, 'skipped: no #qualBtn');
+
+  // 10. Wipe against a source of another aspect (44): a landscape ref on a portrait frame is letterboxed, not stretched.
+  if(imgs.length && await page.evaluate(() => typeof setWipeSource === 'function')){
+    await page.setInputFiles('#file', imgs[1] || imgs[0]);
+    await page.waitForFunction(() => srcDim[1] > srcDim[0], null, {timeout: 10000}).catch(() => {});
+    if(await page.evaluate(() => srcDim[1] > srcDim[0])){
+      await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 400;
+        const x = c.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, 800, 400); setWipeSource(c); S.split = 1; dirty = true; });
+      const top = await px(page, .5, .05), mid = await px(page, .5, .5), bot = await px(page, .5, .95);
+      check('wipe letterboxes a landscape ref on a portrait frame', Math.max(...top, ...bot) < 8 && mid.every(v => Math.abs(v - 128) < 12),
+        `top ${top} mid ${mid} bottom ${bot}`);
+      await page.evaluate(() => { setWipeSource(null); S.cmp = 0; S.split = .5; dirty = true; });
+      check('setWipeSource(null) ends the wipe', await page.evaluate(() => !stillSel && S.cmp === 0));
+    } else check('wipe letterbox', true, 'skipped: no portrait image');
+    noNewErrors('wipe fit', e0); e0 = errors.length;
+  }
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);
 } finally {
