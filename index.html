@@ -56,17 +56,17 @@ kbd{font-family:var(--mono);font-size:11px;color:var(--t3);border:1px solid var(
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px}
 
 /* main */
-main{display:grid;grid-template-columns:auto minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr);grid-template-areas:"left view panel";gap:1px;background:var(--line);min-width:0;min-height:0}
-#left{grid-area:left;display:flex;background:var(--bg);min-height:0}
-#left[hidden],#gbar[hidden],#scopesP[hidden]{display:none}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr) var(--stripH,320px);grid-template-areas:"view panel" "strip panel";gap:1px;background:var(--line);min-width:0;min-height:0}
+body.noscopes main{grid-template-rows:minmax(0,1fr) 0}body.noscopes #strip{display:none}
+#strip{grid-area:strip;display:flex;gap:1px;background:var(--line);min-height:0;position:relative}
+#strip>.panel{background:var(--bg0)}
+#sgrip{position:absolute;left:0;right:0;top:-4px;height:8px;cursor:ns-resize;z-index:2}
+#gbar[hidden],#curvesP[hidden]{display:none}
 #gbar{position:absolute;width:46px;display:block;pointer-events:none}
 #skinKey{position:absolute;transform:translateX(-50%);display:flex;border-radius:4px;overflow:hidden;pointer-events:none;font:500 11px -apple-system,system-ui,sans-serif}
 #skinKey[hidden]{display:none}#skinKey i{font-style:normal;background:var(--c);color:#141415;padding:4px 16px}
-#lstack{width:364px;display:flex;flex-direction:column;min-height:0}
-#curvesP{flex:none}
-#curvesP .cwrap{flex:none;aspect-ratio:4/3}
-#scopesP{flex:1;border-top:1px solid var(--line)}
-#scopesP .srow{flex-direction:column}
+#curvesP{flex:none;width:max(372px,calc((var(--stripH,320px) - 80px)*4/3 + 16px))}
+#scopesP{flex:1}
 #modes{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;height:100%}
 #modes button{display:flex;align-items:center;gap:8px;padding:0 14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--t2);font:inherit}
 #modes button:hover{color:var(--t1)}
@@ -116,17 +116,17 @@ body.dragging #drop{display:flex}
 .wheel canvas{width:100%;aspect-ratio:1;cursor:grab;touch-action:none}
 .wheel canvas:active{cursor:grabbing}
 .wlab{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:12px;color:var(--t2)}
-.wlab .num{width:58px;cursor:ew-resize}
+.wlab .num{width:56px;cursor:ew-resize;background:none;border-color:transparent}.wlab .num:hover,.wlab .num:focus{border-color:var(--line2)}
 .wrgb{font:11px var(--mono);color:var(--t3);display:flex;gap:6px}
 .num{width:64px;height:24px;background:var(--raised);border:1px solid var(--line);border-radius:5px;color:var(--t1);font-family:var(--mono);font-size:12px;padding:0 6px;text-align:right;-webkit-user-select:text;user-select:text}
 .num::-webkit-inner-spin-button{display:none}
 .num:disabled{opacity:.35}
-.srow{flex:1;display:flex;gap:8px;padding:8px;min-height:0}
-.sc{position:relative;flex:1;min-width:0}
-.sc{min-height:0}
-.sc.sq{container-type:size}
-.sc.sq canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);margin:auto}
-.sc canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;background:#0b0b0c;display:block}
+.srow{flex:1;display:flex;gap:8px;padding:0 8px 8px;min-height:0}
+.sc{position:relative;flex:1.7;min-width:0;min-height:0}
+.sc.sq{flex:none;height:100%;aspect-ratio:1}
+#scHi{flex:.9}
+.sc canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:4px;background:#0b0b0c;display:block}
+.sc::after{content:attr(data-l);position:absolute;right:8px;top:6px;font:11px var(--mono);color:var(--t3);pointer-events:none}
 
 /* inspector */
 aside{grid-area:panel;background:var(--bg);overflow:auto;min-width:0;min-height:0}
@@ -156,9 +156,9 @@ summary::-webkit-details-marker{display:none}
 summary svg{color:var(--t3);transition:transform .2s var(--ease)}
 details[open] summary svg{transform:rotate(180deg)}
 .sbody{padding:0 16px 16px}
-.row{display:grid;grid-template-columns:1fr 64px;grid-template-areas:"l n" "r r";align-items:center;column-gap:8px;margin:4px 0 8px}
-.row>span{grid-area:l}.row>input[type=range]{grid-area:r}
-.row>.num{grid-area:n;justify-self:end;background:none;border-color:transparent}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr) 56px;grid-template-areas:"l r n";align-items:center;column-gap:8px;height:28px}
+.row>span{grid-area:l;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row>input[type=range]{grid-area:r}
+.row>.num{grid-area:n;justify-self:end;width:56px;background:none;border-color:transparent}
 .row>.num:hover,.row>.num:focus{border-color:var(--line2)}
 .row span,.field span{color:var(--t2)}
 .field{display:grid;grid-template-columns:84px 1fr;gap:8px;align-items:center;height:32px}
@@ -179,6 +179,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#keys{position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,11,12,.6);z-index:30}
+#keys[hidden]{display:none}
+#keys>div{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:20px 24px;columns:2;column-gap:40px;width:640px;box-shadow:0 16px 48px rgba(0,0,0,.5)}
+#keys h4{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--t3);break-after:avoid}
+#keys dl{margin:0 0 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;break-inside:avoid}
+#keys dt{display:flex;gap:4px;justify-content:flex-end;min-width:96px}#keys dd{margin:0;color:var(--t2)}
 </style>
 </head>
 <body>
@@ -199,6 +205,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-expo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></symbol>
   <symbol id="i-skin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/></symbol>
+  <symbol id="i-scope" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 15l3-5 3 3 3-6 3 5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
   <symbol id="i-pick" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
 </svg>
 
@@ -251,11 +259,13 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <button class="tool" id="cgBtn" title="Click and grade: press on the image and drag. Up and down brightens or darkens that tone, sideways changes its saturation (G)"><svg class="i"><use href="#i-pick"/></svg>Click &amp; grade</button>
   <span class="spacer"></span>
   <select class="btn" id="pq" title="Preview quality. Export is always full resolution" aria-label="Preview quality"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select>
-  <span class="tlabel">Overlays</span>
-  <button class="tool icon" data-ov="1" title="Exposure zones: the curve shows where to drag"><svg class="i"><use href="#i-expo"/></svg></button>
-  <button class="tool icon" data-ov="2" title="Skin tones: the hue curve shows where to drag"><svg class="i"><use href="#i-skin"/></svg></button>
+  <i class="tsep"></i>
+  <button class="tool icon" data-ov="1" title="False colour: exposure zones (Z)"><svg class="i"><use href="#i-expo"/></svg></button>
+  <button class="tool icon" data-ov="2" title="False colour: skin tones (Z)"><svg class="i"><use href="#i-skin"/></svg></button>
+  <button class="tool icon on" id="scopesBtn" title="Scopes and curves (⇧S)"><svg class="i"><use href="#i-scope"/></svg></button>
   <i class="tsep"></i>
   <button class="tool" id="cmpBtn" title="Compare with the original (B)"><svg class="i"><use href="#i-eye"/></svg><span>Compare</span></button>
+  <button class="tool icon" id="keysBtn" title="Keyboard shortcuts (?)"><svg class="i"><use href="#i-key"/></svg></button>
 </nav>
 
 <main>
@@ -268,9 +278,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <span class="mono readout" id="readout"></span>
     <div id="drop">Drop an image, video, .cube or grade file</div>
   </div>
-  <div id="left" hidden>
-    <div id="lstack">
-    <section class="panel" id="curvesP">
+  <div id="strip">
+    <div id="sgrip" title="Drag to resize the scopes"></div>
+    <section class="panel" id="curvesP" hidden>
       <div class="ptabs" id="ctabs">
         <button class="tab" data-k="Y" style="--c:#ededed"><i class="dot"></i>Y</button>
         <button class="tab" data-k="R" style="--c:#e5484d"><i class="dot"></i>R</button>
@@ -283,25 +293,24 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
       </div>
       <div class="cwrap"><canvas id="cc" tabindex="0" aria-label="Curve editor"></canvas></div>
       <div class="cfoot">
-        <span>In</span><input class="num" id="cin" type="number" step="0.001" disabled>
-        <span>Out</span><input class="num" id="cout" type="number" step="0.001" disabled>
+        <span>In</span><input class="num" id="cin" type="text" inputmode="decimal" disabled>
+        <span>Out</span><input class="num" id="cout" type="text" inputmode="decimal" disabled>
         <span class="mono" id="chover"></span>
         <button class="tab" id="cReset" title="Reset this curve">Reset</button>
       </div>
     </section>
-    <section class="panel" id="scopesP" hidden>
+    <section class="panel" id="scopesP">
       <div class="ptabs" id="stabs">
-        <button class="tab on" data-w="luma">Waveform</button>
-        <button class="tab" data-w="parade">RGB parade</button>
+        <button class="tab on" data-w="luma" title="Luma waveform (⇧W)">Waveform</button>
+        <button class="tab" data-w="parade" title="RGB parade (⇧W)">Parade</button>
         <span class="shint" id="shint"></span>
       </div>
       <div class="srow">
         <div class="sc" id="scWf"><canvas id="wf"></canvas></div>
-        <div class="sc sq" id="scVs"><canvas id="vs"></canvas></div>
-        <div class="sc" id="scHi"><canvas id="hist"></canvas></div>
+        <div class="sc sq" id="scVs" data-l="Vector"><canvas id="vs"></canvas></div>
+        <div class="sc" id="scHi" data-l="Histogram"><canvas id="hist"></canvas></div>
       </div>
     </section>
-    </div>
   </div>
 <aside>
   <section class="page" data-p="convert" hidden>
@@ -309,18 +318,18 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <div class="field"><span>From</span><select class="btn" id="input"></select></div>
     <div class="field noRes" id="legalF"><span>Levels</span><select class="btn" id="legal"><option value="1">Video file (limited)</option><option value="0">Still or data (full)</option></select></div>
     <div id="g-conv"></div>
-    <p class="hint">Pick the camera profile the footage was shot in, or Rec.709 / none for normal video and photos. Tone curve is the ACES 2.0 tone scale: it rolls off highlights, log footage needs it. Set it to 0 for a plain conversion.</p>
+    <p class="hint">Camera profile the footage was shot in. Log needs the tone curve to roll off highlights; 0 is a plain conversion</p>
   </section>
   <section class="page" data-p="exposure" hidden>
     <div class="phead"><h3>Exposure</h3><span class="spacer"></span><button class="tab" data-go="skin" title="Next step: Skin">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="exposure" checked><i></i></label></div>
     <div id="g-exp"></div>
-    <p class="hint">The image shows by level while this step is open (Z hides it). Faces belong in the pink band, a grey card in the green one.</p>
+    <p class="hint">False colour is on while this step is open, <kbd>Z</kbd> hides it. Grey card in green, faces in pink</p>
   </section>
   <section class="page" data-p="skin" hidden>
     <div class="phead"><h3>Balance and skin</h3><span class="spacer"></span><button class="tab" data-go="match" title="Next step: Shot matching">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="skin" checked><i></i></label></div>
     <div id="g-wb"></div>
     <div class="btns"><button class="btn" id="awbBtn" title="Set warmth and tint so the frame averages to neutral">Auto white balance</button><button class="btn" id="pickBtn" title="Pick on image (U)"><svg class="i"><use href="#i-pick"/></svg>Pick on image</button></div>
-    <p class="hint">Skin tones show in colour while this step is open (Z hides it): yellow is on the skin line, green too green, magenta too red. Fix it with Warmth and Tint until the face turns yellow. Pick on image: press on a colour and drag. Sideways shifts hue, up and down brightness, Shift + drag saturation.</p>
+    <p class="hint">Skin overlay is on while this step is open, <kbd>Z</kbd> hides it. Set Warmth and Tint until faces turn yellow. Pick on image: drag sideways for hue, up and down for brightness, <kbd>⇧</kbd> for saturation</p>
     <div id="pts"></div>
   </section>
   <section class="page" data-p="match" hidden>
@@ -331,7 +340,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <section class="page" data-p="colour" hidden>
     <div class="phead"><h3>Colour</h3><span class="spacer"></span><button class="tab" data-go="look" title="Next step: Look">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="colour" checked><i></i></label></div>
     <div id="wheels"></div>
-    <p class="hint">Drag a ball toward a colour, scroll over a wheel or drag its number for brightness. Double-click resets.</p>
+    <p class="hint">Drag a ball toward a colour. Scroll or drag the number for brightness, double-click resets</p>
     <div id="g-film" style="margin-top:12px"></div>
   </section>
   <section class="page" data-p="look" hidden>
@@ -354,6 +363,16 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 
 
 <div id="toast" role="status"></div>
+<div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts"><div>
+  <h4>File</h4>
+  <dl><dt><kbd>⌘</kbd><kbd>O</kbd></dt><dd>Open image or video</dd><dt><kbd>⌘</kbd><kbd>E</kbd></dt><dd>Export LUT, 65 point</dd><dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd></dl>
+  <h4>Viewer</h4>
+  <dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>B</kbd></dt><dd>Compare: split, original</dd><dt><kbd>Z</kbd></dt><dd>False colour on or off</dd><dt><kbd>⇧</kbd><kbd>S</kbd></dt><dd>Show or hide scopes</dd><dt><kbd>⇧</kbd><kbd>W</kbd></dt><dd>Waveform or parade</dd><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Go to step</dd></dl>
+  <h4>Drag on the image</h4>
+  <dl><dt><kbd>E</kbd></dt><dd>Exposure, shadows, mids, highs</dd><dt><kbd>T</kbd></dt><dd>Warmth, tint</dd><dt><kbd>C</kbd></dt><dd>Contrast, pivot</dd><dt><kbd>S</kbd></dt><dd>Saturation by range</dd><dt><kbd>D</kbd></dt><dd>Film density</dd><dt><kbd>W</kbd></dt><dd>Midtone, offset wheel</dd><dt><kbd>G</kbd></dt><dd>Click and grade</dd><dt><kbd>U</kbd></dt><dd>Pick a colour</dd><dt><kbd>⌥</kbd> click</dt><dd>Add that tone to the curve</dd><dt><kbd>Esc</kbd></dt><dd>Drop the tool</dd></dl>
+  <h4>Values and curves</h4>
+  <dl><dt>Drag number</dt><dd>Scrub, <kbd>⇧</kbd> fine</dd><dt>Scroll</dt><dd>Nudge, <kbd>⇧</kbd> ×10, <kbd>⌥</kbd> ×0.1</dd><dt>Double-click</dt><dd>Reset to default</dd><dt><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move curve point, <kbd>⇧</kbd> ×10</dd><dt><kbd>⌫</kbd></dt><dd>Delete curve point</dd></dl>
+</div></div>
 
 <script>
 "use strict";
@@ -411,7 +430,7 @@ let toastT;
 function status(t, ms = 3500){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms); }
 
 /* ---------- state ---------- */
-const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0, tone:0, contrast:1, pivot:.5, sat:1, satS:1, satM:1, satH:1, density:0, lutLuma:1, lutColor:1, liftX:0, liftY:0, liftM:0, gamX:0, gamY:0, gamM:0, gainX:0, gainY:0, gainM:0, offX:0, offY:0, offM:0, look:-1, lookAmt:1, off:{},
+const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0, skinHue:123, skinRot:0, skinSat:1, tone:0, contrast:1, pivot:.5, sat:1, satS:1, satM:1, satH:1, density:0, lutLuma:1, lutColor:1, liftX:0, liftY:0, liftM:0, gamX:0, gamY:0, gamM:0, gainX:0, gainY:0, gainM:0, offX:0, offY:0, offM:0, look:-1, lookAmt:1, off:{},
              lutMix:1, lutSat:1, lutCon:1, grain:0, hal:0, vig:0, bloom:0, guide:0, cmp:0, split:0.5, wf:'luma'};
 const VIEW_KEYS = ['guide','cmp','split','wf']; // not part of the grade (no undo, not saved)
 const S = {...DEF};
@@ -475,8 +494,10 @@ uniform int u_input, u_look, u_npts, u_spatial, u_guide, u_curvesOn, u_hueOn;
 uniform vec3 u_lift, u_gamma, u_gain, u_offset;
 uniform float u_shExp, u_midExp, u_hiExp, u_pivot, u_satS, u_satM, u_satH, u_density, u_lutLuma, u_lutColor;
 uniform vec2 u_iso; // hue and width isolated by overlay 4
-uniform float u_exp, u_temp, u_tint, u_tone, u_contrast, u_sat, u_lookAmt, u_lutMix, u_lutN;
+uniform float u_exp, u_temp, u_tint, u_tone, u_contrast, u_sat, u_lookAmt, u_lutMix, u_lutN, u_skinHue, u_skinRot, u_skinSat;
 uniform float u_grain, u_hal, u_vig, u_seed, u_split, u_dither, u_bloom, u_lutSat, u_lutCon;
+uniform sampler2D u_halTex, u_blmTex; uniform int u_pass; uniform float u_grainSize;
+uniform mat3 u_fM; uniform vec3 u_fG, u_fO, u_fB, u_fW; // film stock: log-exposure matrix, per-channel slope, offset, black, white
 uniform vec2 u_res;
 uniform vec3 u_pts[4]; // hue, width, -
 uniform vec3 u_adj[4]; // hue shift, sat gain, value offset
@@ -532,24 +553,16 @@ vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.);
 vec3 hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }
 vec3 sc(vec3 c){ return c*c*(3.-2.*c); }
 
-vec3 lookFn(vec3 c, int k){
-  float y = dot(c,LW);
-  if(k==0){        // Warm Negative: cool shadows, warm highlights, gentle S
-    c = mix(vec3(y),c,.9);
-    c += mix(vec3(-.015,.005,.025), vec3(.035,.012,-.03), smoothstep(.1,.9,y));
-    c = mix(c, sc(clamp(c,0.,1.)), .35);
-  } else if(k==1){ // Silver Retain: low saturation, hard contrast
-    c = mix(c,vec3(y),.5);
-    c = mix(c, sc(clamp(c,0.,1.)), .7) * vec3(1.,1.,.98);
-  } else if(k==2){ // Sodium Night: teal-green shadows, amber highlights, soft blacks
-    c = mix(vec3(y),c,.85);
-    c += mix(vec3(0.,.02,.035), vec3(.03,.02,-.01), smoothstep(.2,.9,y));
-    c = mix(c*.95+.015, sc(clamp(c,0.,1.)), .25);
-  } else {         // Pastel Print: lifted blacks, low contrast, pink highlights
-    c = mix(vec3(y),c,.8)*.88 + .07;
-    c += vec3(.015,-.005,.01)*smoothstep(.4,1.,y);
-  }
-  return c;
+// Film stock, print-through-negative: log exposure (stops from 18% grey) -> interlayer matrix (rows sum to 1,
+// so greys stay on the grey axis before the curves) -> one sigmoid characteristic curve per dye layer, from
+// print black (Dmax) to paper white. Layers with different slope or speed cross over, so shadows and
+// highlights take different tints, as real stock does. Display white (2.474 stops) lands on the stock's white.
+vec3 sig(vec3 t){ return 1./(1.+exp(-u_fG*(t+u_fO))); }
+vec3 filmLook(vec3 d){
+  vec3 t = clamp(log2(max(pow(max(d,0.),vec3(2.4)),1e-6)/.18), -10., 2.474);
+  t = clamp(u_fM*t, -12., 5.);
+  vec3 a = sig(vec3(-10.)), b = sig(vec3(2.474));
+  return clamp(mix(u_fB, u_fW, (sig(t)-a)/(b-a)), 0., 1.);
 }
 
 // ACES 2.0 SDR tone scale (100 nit peak): 18% grey to 10%, smooth shoulder. Output is display linear.
@@ -559,14 +572,24 @@ vec3 grade(vec3 src){
   { // shadows / midtones / highlights exposure, weighted by stops from 18% grey (-6 to +3)
     float t = clamp((log2(max(dot(lin,LW), 1e-6)/.18)+6.)/9., 0., 1.);
     lin *= exp2(u_shExp*(1.-t)*(1.-t) + u_midExp*2.*t*(1.-t) + u_hiExp*t*t); }
-  lin *= vec3(1.+.25*u_temp, 1.-.2*u_tint, 1.-.25*u_temp);
+  { vec3 g = vec3(1.+.25*u_temp, 1.-.2*u_tint, 1.-.25*u_temp); lin *= g/dot(g,LW); } // white balance that keeps brightness
   lin = max(lin,0.);
   // tone scale on the RGB max, so hues hold; near white, colour eases toward neutral like film
   float mx = max(lin.r, max(lin.g, lin.b)), mt = aces2(mx);
   vec3 tm = mx > 0. ? lin*(mt/mx) : vec3(0.);
   tm = clamp(mix(tm, vec3(dot(tm, LW)), .5*smoothstep(.6, 1., mt)), 0., 1.);
-  lin = mix(min(lin,1.), tm, u_tone);
+  { // no tone curve: exposure rolls highlights off instead of clipping. Extended Reinhard knee from 75% on the RGB max,
+    // with the source white (2^exp) landing on 1; at exp <= 0 it is the identity.
+    float k = exp2(max(u_exp,0.)), t = .75, U = (k-t)/(1.-t), u = max(mx-t,0.)/(1.-t);
+    float y = mx > t ? t + (1.-t)*u*(1.+u/(U*U))/(1.+u) : mx;
+    lin = mix(mx > 0. ? lin*(min(y,1.)/mx) : lin, tm, u_tone); }
   vec3 d = pow(lin, vec3(1./2.4));
+  if(u_skinRot != 0. || u_skinSat != 1.){ // skin: turn hues near the measured skin hue toward the skin line, luma kept
+    float y = dot(d,LW); vec2 c = vec2((d.b-y)/1.8556, (d.r-y)/1.5748); float ch = length(c);
+    float a = degrees(atan(c.y, c.x)), dh = abs(mod(a - u_skinHue + 180., 360.) - 180.);
+    float w = (1.-smoothstep(25.,45.,dh)) * smoothstep(.015,.04,ch) * smoothstep(.04,.12,y);
+    float r = radians(w*u_skinRot); c = mat2(cos(r), sin(r), -sin(r), cos(r))*c*mix(1., u_skinSat, w);
+    d = vec3(y + 1.5748*c.y, y - (.2126*1.5748*c.y + .0722*1.8556*c.x)/.7152, y + 1.8556*c.x); }
   // primaries, per channel, in display space: offset, lift (white stays), gain (black stays), gamma (both stay)
   d = (d + u_offset) + u_lift*(1.-(d + u_offset));
   d = pow(max(d*(1.+u_gain), 0.), exp(-u_gamma));
@@ -577,7 +600,7 @@ vec3 grade(vec3 src){
     d = clamp(d,0.,1.); float s = max(d.r,max(d.g,d.b)) - min(d.r,min(d.g,d.b));
     d *= 1. - u_density*.5*s; d = mix(vec3(dot(d,LW)), d, 1. + u_density*.35*s); }
   d = clamp(d,0.,1.);
-  d = mix(d, clamp(lookFn(d,u_look),0.,1.), u_lookAmt);
+  if(u_lookAmt>0.) d = mix(d, filmLook(d), u_lookAmt);
   if(u_lutMix>0.){ float N=u_lutN; vec3 l = texture(u_lut, d*(N-1.)/N+.5/N).rgb;
     l = (l-.5)*u_lutCon+.5; l = mix(vec3(dot(l,LW)), l, u_lutSat); // the LUT's own contrast and saturation
     float yl = dot(l,LW), yd = dot(d,LW); // luma mix: the LUT's tone; colour mix: its colour
@@ -701,7 +724,7 @@ function bakeCurves(){
 
 /* ---------- render ---------- */
 // Controls of each page; a page switched off renders with these at their defaults.
-const PAGE_KEYS = {convert:['input','tone'], exposure:['exp','shExp','midExp','hiExp'], skin:['temp','tint'], colour:['contrast','pivot','sat','satS','satM','satH','liftX','liftY','liftM','gamX','gamY','gamM','gainX','gainY','gainM','offX','offY','offM'], look:['look','density'], fx:['grain','hal','vig','bloom']};
+const PAGE_KEYS = {convert:['input','tone'], exposure:['exp','shExp','midExp','hiExp'], skin:['temp','tint','skinHue','skinRot','skinSat'], colour:['contrast','pivot','sat','satS','satM','satH','liftX','liftY','liftM','gamX','gamY','gamM','gainX','gainY','gainM','offX','offY','offM'], look:['look','density'], fx:['grain','hal','vig','bloom']};
 function effective(){
   const e = {...S}, off = S.off || {};
   for(const [p, ks] of Object.entries(PAGE_KEYS)) if(off[p]) for(const k of ks) e[k] = DEF[k];
@@ -728,7 +751,7 @@ function renderTo(fb, w, h, tex, o = {}){
   const pr = PROFILES[E.input] || PROFILES[0];
   gl.uniform1i(L('u_input'), pr[1]); gl.uniform1i(L('u_legal'), o.data ? 0 : E.legal); gl.uniformMatrix3fv(L('u_gamut'), false, pr[3]);
   gl.uniform1i(L('u_look'), Math.max(0, E.look));
-  for(const k of ['exp','shExp','midExp','hiExp','temp','tint','tone','contrast','pivot','sat','satS','satM','satH','density','grain','hal','vig','bloom','lutSat','lutCon','lutLuma','lutColor']) gl.uniform1f(L('u_'+k), E[k]);
+  for(const k of ['exp','shExp','midExp','hiExp','temp','tint','skinHue','skinRot','skinSat','tone','contrast','pivot','sat','satS','satM','satH','density','grain','hal','vig','bloom','lutSat','lutCon','lutLuma','lutColor']) gl.uniform1f(L('u_'+k), E[k]);
   const ip = pts[pts.length-1]; gl.uniform2f(L('u_iso'), ip ? ip.h : 0, ip ? Math.max(ip.w, .04) : -1);
   gl.uniform1f(L('u_lookAmt'), E.look < 0 ? 0 : E.lookAmt);
   gl.uniform3fv(L('u_lift'), wheelRGB(E,'lift')); gl.uniform3fv(L('u_gamma'), wheelRGB(E,'gam'));
@@ -911,13 +934,13 @@ function drawScopes(){
   wf.setTransform(dW,0,0,dW,0,0);
   const ww = WC/dW, wh = H/dW;
   wf.font = '10px ui-monospace, SF Mono, Menlo, monospace'; wf.textBaseline = 'middle';
-  for(const t of [0,128,256,384,512,640,768,896,1023].map(v => v/1023)){
-    const yy = Math.round((1-t)*(wh-1)) + .5;
-    wf.strokeStyle = 'rgba(237,237,237,.07)'; wf.beginPath(); wf.moveTo(0,yy); wf.lineTo(ww,yy); wf.stroke();
-    if(Math.round(t*1023) % 256 && t < 1) continue;
-    const lab = String(Math.round(t*1023)), ly = clamp(yy-7, 7, wh-7), lw = wf.measureText(lab).width + 6;
-    wf.fillStyle = 'rgba(11,11,12,.75)'; wf.fillRect(2, ly-6, lw, 12);
-    wf.fillStyle = 'rgba(237,237,237,.5)'; wf.fillText(lab, 5, ly);
+  for(let ire = 0; ire <= 100; ire += 10){ // IRE graticule: a line every 10, labelled every 20
+    const yy = Math.round((1-ire/100)*(wh-1)) + .5, major = ire % 20 === 0;
+    wf.strokeStyle = major ? 'rgba(237,237,237,.11)' : 'rgba(237,237,237,.05)'; wf.beginPath(); wf.moveTo(major ? 0 : 24, yy); wf.lineTo(ww,yy); wf.stroke();
+    if(!major) continue;
+    const lab = String(ire), ly = clamp(yy, 7, wh-7);
+    wf.fillStyle = 'rgba(11,11,12,.8)'; wf.fillRect(0, ly-6, 22, 12);
+    wf.fillStyle = 'rgba(237,237,237,.55)'; wf.textAlign = 'right'; wf.fillText(lab, 20, ly); wf.textAlign = 'left';
   }
   const gy = Math.round((1-MID_GREY)*(wh-1)) + .5;
   wf.strokeStyle = 'rgba(224,164,70,.45)'; wf.setLineDash([3,4]); wf.beginPath(); wf.moveTo(0,gy); wf.lineTo(ww,gy); wf.stroke(); wf.setLineDash([]);
@@ -935,7 +958,10 @@ function drawScopes(){
   vs.putImageData(vim,0,0); }
   vs.setTransform(dV,0,0,dV,0,0);
   const vv = V/dV, c0 = vv/2, rr = vr/dV;
-  vs.strokeStyle = 'rgba(237,237,237,.08)'; vs.beginPath(); vs.arc(c0,c0,vv*.45,0,Math.PI*2); vs.moveTo(4,c0); vs.lineTo(vv-4,c0); vs.moveTo(c0,4); vs.lineTo(c0,vv-4); vs.stroke();
+  vs.strokeStyle = 'rgba(237,237,237,.1)'; vs.beginPath(); vs.arc(c0,c0,vv*.45,0,Math.PI*2); vs.moveTo(4,c0); vs.lineTo(vv-4,c0); vs.moveTo(c0,4); vs.lineTo(c0,vv-4); vs.stroke();
+  vs.strokeStyle = 'rgba(237,237,237,.05)'; vs.beginPath(); for(const f of [.25,.5,.75]){ vs.moveTo(c0 + vv*.45*f, c0); vs.arc(c0, c0, vv*.45*f, 0, Math.PI*2); } vs.stroke();
+  vs.strokeStyle = 'rgba(237,237,237,.18)'; vs.beginPath(); // 10 degree ticks on the outer ring
+  for(let a = 0; a < 360; a += 10){ const t = a*Math.PI/180, r0 = vv*.45, r1 = r0 - (a % 30 ? 3 : 6); vs.moveTo(c0 + Math.cos(t)*r0, c0 + Math.sin(t)*r0); vs.lineTo(c0 + Math.cos(t)*r1, c0 + Math.sin(t)*r1); } vs.stroke();
   vs.strokeStyle = 'rgba(237,237,237,.3)'; vs.fillStyle = 'rgba(237,237,237,.45)'; vs.font = '9px ui-monospace, SF Mono, Menlo, monospace'; vs.textAlign = 'center'; vs.textBaseline = 'middle';
   for(const [lab, col] of [['R',[.75,0,0]],['Y',[.75,.75,0]],['G',[0,.75,0]],['C',[0,.75,.75]],['B',[0,0,.75]],['M',[.75,0,.75]]]){
     const [cb, cr] = cbcr(...col), x = c0 + cb*rr, y = c0 - cr*rr;
@@ -943,7 +969,8 @@ function drawScopes(){
     const len = Math.hypot(cb, cr); vs.fillText(lab, x + cb/len*10, y - cr/len*10);
   }
   const [scb, scr] = cbcr(...SKIN), sl = Math.hypot(scb, scr);
-  vs.strokeStyle = 'rgba(224,164,70,.55)'; vs.beginPath(); vs.moveTo(c0,c0); vs.lineTo(c0 + scb/sl*vv*.47, c0 - scr/sl*vv*.47); vs.stroke();
+  vs.strokeStyle = 'rgba(224,164,70,.6)'; vs.beginPath(); vs.moveTo(c0,c0); vs.lineTo(c0 + scb/sl*vv*.47, c0 - scr/sl*vv*.47); vs.stroke();
+  vs.fillStyle = 'rgba(224,164,70,.8)'; vs.textAlign = 'left'; vs.fillText('skin', c0 + scb/sl*vv*.2 + 4, c0 - scr/sl*vv*.2 - 8);
   vs.setTransform(1,0,0,1,0,0);
   // histogram: R, G, B added like light, so overlaps read as their mix; sqrt scale keeps flat patches from dwarfing the rest
   const hc = $('#hist'), dHi = sizeCanvas(hc), hx = hc.getContext('2d'), hW = hc.width/dHi, hH = hc.height/dHi;
@@ -1059,27 +1086,21 @@ function guideTarget(x0, y0, x1, y1){ // dashed arrow from the curve to where th
   cx.beginPath(); cx.arc(x1, y1, 5, 0, Math.PI*2); cx.strokeStyle = '#e0a446'; cx.lineWidth = 1.5; cx.stroke(); cx.lineWidth = 1;
 }
 function drawExpoGuide(g){
-  for(const [a, b, c, name] of ZONES){
-    const y0 = toPx(0, b, g)[1], y1 = toPx(0, a, g)[1];
-    cx.globalAlpha = .12; cx.fillStyle = c; cx.fillRect(PAD, y0, g.iw, y1-y0); cx.globalAlpha = 1;
-    cx.fillStyle = c; cx.fillRect(PAD, y0, 3, y1-y0);
-    if(y1-y0 > 10) guideLabel(name, g.w-PAD-4, (y0+y1)/2, c, 'right'); // thin bands: the clipped/crushed % says it
-  }
+  // Quiet by design: the picture already shows false colour, so the curve only marks where to drag.
+  for(const [a, b, c] of ZONES){ const y0 = toPx(0, b, g)[1], y1 = toPx(0, a, g)[1]; cx.fillStyle = c; cx.fillRect(PAD-9, y0, 4, y1-y0); } // the false-colour key on the output axis
+  const gz = ZONES.find(z => z[3] === '18% grey'); // the band mid grey should land in, as a faint accent band
+  if(gz){ const y0 = toPx(0, gz[1], g)[1], y1 = toPx(0, gz[0], g)[1]; cx.fillStyle = 'rgba(224,164,70,.07)'; cx.fillRect(PAD, y0, g.iw, y1-y0); }
   if(!HIST) return;
-  // where the graded frame sits now: luma histogram on the output axis
-  const hy = HIST.Y; let mx = 1, n = 0; for(let i=0; i<256; i++){ n += hy[i]; if(i>1 && i<254) mx = Math.max(mx, hy[i]); }
-  cx.fillStyle = 'rgba(237,237,237,.22)';
-  for(let i=0; i<256; i++){ const y = toPx(0, i/255, g)[1]; cx.fillRect(PAD+3, y-g.ih/512, Math.min(1, hy[i]/mx)*g.iw*.3, g.ih/256+.5); }
+  const hy = HIST.Y; let n = 0; for(let i=0; i<256; i++) n += hy[i];
   const med = hMedian(hy);
   const clip = (hy[255]+hy[254]+hy[253]+hy[252]+hy[251]+hy[250])/n, crush = (hy[0]+hy[1]+hy[2]+hy[3]+hy[4]+hy[5])/n;
-  const warn = [clip > .001 && `clipped ${(clip*100).toFixed(1)}%`, crush > .001 && `crushed ${(crush*100).toFixed(1)}%`].filter(Boolean).join('  ·  ');
-  if(warn) guideLabel(warn, PAD+8, PAD+8, '#ff6b6b');
+  const warn = [clip > .001 && `clip ${(clip*100).toFixed(1)}%`, crush > .001 && `crush ${(crush*100).toFixed(1)}%`].filter(Boolean).join('  ');
+  if(warn) guideLabel(warn, PAD+6, PAD+8, 'rgba(255,107,107,.8)');
   // median of the frame, and where the curve has to put it so it lands on 18% grey
   const f = splineFor(ck); let bx = 0, bd = 9;
   for(let i=0; i<=256; i++){ const x = i/256, dd = Math.abs(f(x)-med); if(dd < bd){ bd = dd; bx = x; } }
   const [px, py] = toPx(bx, f(bx), g), ty = toPx(bx, MID_GREY, g)[1];
-  guideLabel(`now ${Math.round(med*100)}%`, px+8, py, '#ededed');
-  if(Math.abs(py-ty) > 4){ guideTarget(px, py, px, ty); guideLabel('drag here', px+8, ty, '#e0a446'); }
+  if(Math.abs(py-ty) > 4){ cx.globalAlpha = .7; guideTarget(px, py, px, ty); cx.globalAlpha = 1; }
 }
 function hMedian(h){ let n = 0, acc = 0; for(const v of h) n += v; for(let i=0; i<h.length; i++){ acc += h[i]; if(acc >= n/2) return i/(h.length-1); } return 0; }
 /* ---------- guide bar: the overlay's scale, where the frame sits now and where it should go ---------- */
@@ -1105,19 +1126,19 @@ function drawGuideBar(){
 }
 function drawSkinGuide(g){
   const a = toPx(.015, 0, g)[0], b = toPx(.12, 0, g)[0];
-  cx.fillStyle = 'rgba(255,140,179,.1)'; cx.fillRect(a, PAD, b-a, g.ih);
+  cx.fillStyle = 'rgba(255,140,179,.05)'; cx.fillRect(a, PAD, b-a, g.ih);
   const ix = toPx(SKIN_IDEAL, 0, g)[0];
-  cx.strokeStyle = 'rgba(255,140,179,.8)'; cx.beginPath(); cx.moveTo(Math.round(ix)+.5, PAD); cx.lineTo(Math.round(ix)+.5, g.h-PAD); cx.stroke();
-  guideLabel('ideal skin 19°', ix+6, PAD+8, '#ff8cb3');
+  cx.strokeStyle = 'rgba(255,140,179,.45)'; cx.beginPath(); cx.moveTo(Math.round(ix)+.5, PAD); cx.lineTo(Math.round(ix)+.5, g.h-PAD); cx.stroke();
+  guideLabel('skin 19°', ix+6, PAD+8, 'rgba(255,140,179,.7)');
   const now = HIST ? HIST.skin : -1;
-  if(now < 0){ guideLabel('no skin tones in the frame', b+8, PAD+24, '#85858b'); return; }
+  if(now < 0){ guideLabel('no skin in frame', b+8, PAD+24, '#85858b'); return; }
   const nx = toPx(now, 0, g)[0];
-  cx.strokeStyle = 'rgba(237,237,237,.5)'; cx.beginPath(); cx.moveTo(Math.round(nx)+.5, PAD); cx.lineTo(Math.round(nx)+.5, g.h-PAD); cx.stroke();
-  guideLabel(`now ${Math.round(now*360)}°`, nx+6, PAD+24, '#ededed');
+  cx.strokeStyle = 'rgba(237,237,237,.3)'; cx.beginPath(); cx.moveTo(Math.round(nx)+.5, PAD); cx.lineTo(Math.round(nx)+.5, g.h-PAD); cx.stroke();
+  guideLabel(`now ${Math.round(now*360)}°`, nx+6, PAD+24, '#a1a1a6');
   if(ck !== 'HH') return;
   // Hue vs hue moves hue by (y-.5)*180 degrees, so the shift needed is 2*(ideal-now) in curve units.
   const f = splineFor('HH'), [px, py] = toPx(now, f(now), g), ty = toPx(now, clamp(f(now) + 2*(SKIN_IDEAL-now), 0, 1), g)[1];
-  if(Math.abs(py-ty) > 4){ guideTarget(px, py, px, ty); guideLabel('drag here', px+8, ty, '#e0a446'); }
+  if(Math.abs(py-ty) > 4){ cx.globalAlpha = .7; guideTarget(px, py, px, ty); cx.globalAlpha = 1; }
 }
 function plot(k, color, lw, g){
   const f = splineFor(k); cx.strokeStyle = color; cx.lineWidth = lw; cx.beginPath();
@@ -1196,7 +1217,7 @@ cc.addEventListener('keydown', e => {
 });
 for(const id of ['#cin','#cout']) $(id).addEventListener('change', () => {
   if(sel < 0) return;
-  const x = parseFloat($('#cin').value), y = parseFloat($('#cout').value);
+  const x = parseFloat($('#cin').value.replace(',', '.')), y = parseFloat($('#cout').value.replace(',', '.'));
   if(Number.isNaN(x) || Number.isNaN(y)){ syncPointFields(); return; }
   movePoint(sel, x, y); drawCurves(); commit();
 });
@@ -1297,10 +1318,11 @@ const TRACK = {exp:'linear-gradient(90deg,#222,#e8e8e8)', temp:'linear-gradient(
 function slider(box, key, label, min, max, step, dec = 2){
   const row = document.createElement('div'); row.className = 'row';
   if(TRACK[key]) row.style.setProperty('--track', TRACK[key]);
-  row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><input class="num" type="number" step="${step}" aria-label="${label} value">`;
+  row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><input class="num" type="text" inputmode="decimal" spellcheck="false" aria-label="${label} value">`;
   const [rng, num] = row.querySelectorAll('input');
-  const show = () => { rng.value = S[key]; num.value = S[key].toFixed(dec); };
-  rng.oninput = () => { S[key] = +rng.value; num.value = S[key].toFixed(dec); dirty = true; };
+  const fmt = v => (min < 0 && v > 0 ? '+' : '') + v.toFixed(dec); // signed controls show their sign
+  const show = () => { rng.value = S[key]; num.value = fmt(S[key]); };
+  rng.oninput = () => { S[key] = +rng.value; num.value = fmt(S[key]); dirty = true; };
   rng.onchange = commit;
   const set = v => { S[key] = clamp(v, min, max); show(); dirty = true; };
   row.ondblclick = e => { if(e.target !== num){ set(DEF[key]); commit(); } };
@@ -1315,12 +1337,13 @@ function slider(box, key, label, min, max, step, dec = 2){
     const up = () => { num.removeEventListener('pointermove', mv); num.removeEventListener('pointerup', up); if(moved) commit(); };
     num.addEventListener('pointermove', mv); num.addEventListener('pointerup', up);
   };
-  num.onchange = () => { const v = parseFloat(num.value); if(!Number.isNaN(v)) S[key] = clamp(v, min, max); show(); dirty = true; commit(); };
+  num.onchange = () => { const v = parseFloat(num.value.replace(',', '.')); if(!Number.isNaN(v)) S[key] = clamp(v, min, max); show(); dirty = true; commit(); };
+  num.onkeydown = e => { if(e.key === 'Enter' || e.key === 'Escape'){ if(e.key === 'Escape') show(); num.blur(); } };
   $(box).appendChild(row); sync.push(show); show();
 }
 function wheel(id, label, ball, mmin, mmax){
   const box = document.createElement('div'); box.className = 'wheel';
-  box.innerHTML = `<canvas aria-label="${label} wheel"></canvas><div class="wlab"><span>${label}</span><input class="num" type="number" step="0.01" aria-label="${label} master"></div><div class="wrgb"></div>`;
+  box.innerHTML = `<canvas aria-label="${label} wheel"></canvas><div class="wlab"><span>${label}</span><input class="num" type="text" inputmode="decimal" spellcheck="false" aria-label="${label} master"></div><div class="wrgb"></div>`;
   const cv = box.querySelector('canvas'), x2 = cv.getContext('2d'), num = box.querySelector('input'), rgbEl = box.querySelector('.wrgb');
   const K = {x:id+'X', y:id+'Y', m:id+'M'};
   const draw = () => {
@@ -1350,7 +1373,7 @@ function wheel(id, label, ball, mmin, mmax){
   };
   cv.ondblclick = () => { S[K.x] = S[K.y] = S[K.m] = 0; draw(); dirty = true; commit(); };
   box.onwheel = e => { e.preventDefault(); const k = e.shiftKey ? 10 : e.altKey ? .1 : 1; set(K.m, S[K.m] - (e.deltaY || e.deltaX)/100*.01*k, mmin, mmax); commitSoon(); };
-  num.onchange = () => { const v = parseFloat(num.value); if(!Number.isNaN(v)) set(K.m, v, mmin, mmax); commit(); };
+  num.onchange = () => { const v = parseFloat(num.value.replace(',', '.')); if(!Number.isNaN(v)) set(K.m, v, mmin, mmax); commit(); };
   num.onpointerdown = e => {
     const x0 = e.clientX, v0 = S[K.m]; let moved = false;
     const mv = ev => { const dx = ev.clientX - x0; if(!moved && Math.abs(dx) < 3) return;
@@ -1371,13 +1394,13 @@ slider('#g-wb','temp','Warmth',-1,1,.01);
 slider('#g-wb','tint','Tint',-1,1,.01);
 slider('#g-look','lookAmt','Film colour',0,1,.01);
 slider('#g-look','density','Film density',0,1,.01);
-slider('#g-conv','tone','Tone curve (ACES 2.0)',0,1,.01);
+slider('#g-conv','tone','ACES tone curve',0,1,.01);
 slider('#g-film','contrast','Contrast',.5,1.5,.01);
 slider('#g-film','pivot','Pivot',.2,.8,.01);
 slider('#g-film','sat','Saturation',0,2,.01);
-slider('#g-film','satS','Shadow saturation',0,2,.01);
-slider('#g-film','satM','Midtone saturation',0,2,.01);
-slider('#g-film','satH','Highlight saturation',0,2,.01);
+slider('#g-film','satS','Shadow sat',0,2,.01);
+slider('#g-film','satM','Midtone sat',0,2,.01);
+slider('#g-film','satH','Highlight sat',0,2,.01);
 slider('#g-lut','lutMix','LUT mix',0,1,.01);
 slider('#g-lut','lutLuma','LUT luma mix',0,1,.01);
 slider('#g-lut','lutColor','LUT colour mix',0,1,.01);
@@ -1395,12 +1418,11 @@ for(const [k, sel_] of Object.entries(selects)){
     syncAll(); dirty = true; commit();
   };
 }
-const SHINT = {luma:'Waveform: brightness left to right. Vectorscope: colour, orange line = skin. Histogram: R G B levels',
-  parade:'Parade: R G B side by side, level on grey means neutral. Vectorscope, histogram'};
+const SHINT = {luma:'IRE · dashed line 18% grey', parade:'IRE · R G B level on grey = neutral'};
 let page = 'convert';
 const MODE_OF = {convert:'base', exposure:'base', skin:'base', match:'match', colour:'final', look:'final', fx:'final'};
 $$('#modes button').forEach(b => b.onclick = () => showPage({base:'convert', match:'match', final:'colour'}[b.dataset.mode]));
-const PAGE_CURVE = {colour:'HS'};
+const PAGE_CURVE = {exposure:'Y', skin:'HH', colour:'HS'};
 const PAGE_GUIDE = {exposure:1, skin:2}; // these steps show their overlay without a click; Z hides it
 function showPage(p){
   page = p; S.guide = PAGE_GUIDE[p] || 0; dirty = true;
@@ -1421,7 +1443,7 @@ function syncView(){
   const cb = $('#cmpBtn'); cb.querySelector('span').textContent = ['Compare','Split','Original'][S.cmp]; cb.classList.toggle('on', S.cmp > 0);
   $('#view').classList.toggle('split', S.cmp === 1 && !picking);
   $$('#stabs .tab').forEach(b => b.classList.toggle('on', b.dataset.w === S.wf));
-  $('#left').hidden = !!S.guide || !PAGE_CURVE[page]; // the step's curve; an overlay shows only its key on the picture
+  $('#curvesP').hidden = !PAGE_CURVE[page] && !S.guide; // the step's curve sits beside the scopes; with an overlay on it marks where to drag
   const sbs = page === 'match' && !!refFile; $('#refImg').hidden = !sbs; $('#view').classList.toggle('sbs', sbs);
   drawGuideBar();
 }
@@ -1432,6 +1454,18 @@ $('#cmpBtn').onclick = () => { S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; 
 const overlay = (g, tab) => { S.guide = S.guide === g ? 0 : g; if(S.guide){ ck = tab; sel = -1; updateTabs(); syncPointFields(); } syncView(); dirty = true; };
 $$('[data-ov]').forEach(b => b.onclick = () => overlay(+b.dataset.ov, b.dataset.ov === '1' ? 'Y' : 'HH'));
 $$('#stabs .tab').forEach(b => b.onclick = () => { S.wf = b.dataset.w; syncView(); dirty = true; });
+const STEPS = ['convert','exposure','skin','match','colour','look','fx'];
+function toggleKeys(on = $('#keys').hidden){ $('#keys').hidden = !on; }
+$('#keysBtn').onclick = () => toggleKeys();
+$('#keys').onclick = e => { if(e.target.id === 'keys') toggleKeys(false); };
+function toggleScopes(){ const off = document.body.classList.toggle('noscopes'); $('#scopesBtn').classList.toggle('on', !off); localStorage.ghScopes = off ? 0 : 1; dirty = true; }
+$('#scopesBtn').onclick = toggleScopes;
+// the strip between viewer and inspector resizes by its top edge; the height is remembered
+const setStrip = h => { h = clamp(Math.round(h), 200, innerHeight*.6); document.body.style.setProperty('--stripH', h + 'px'); localStorage.ghStrip = h; };
+if(localStorage.ghStrip) setStrip(+localStorage.ghStrip);
+if(localStorage.ghScopes === '0') toggleScopes();
+$('#sgrip').onpointerdown = e => { const y0 = e.clientY, h0 = $('#strip').offsetHeight, g = e.target; g.setPointerCapture(e.pointerId);
+  g.onpointermove = ev => setStrip(h0 + y0 - ev.clientY); g.onpointerup = () => { g.onpointermove = null; }; };
 
 /* ---------- viewer: point grade, split, readout ---------- */
 const TOOLS = {e:[['exp','Exposure',-4,4],['shExp','Shadows',-2,2],['midExp','Midtones',-2,2],['hiExp','Highlights',-2,2]],
@@ -1700,6 +1734,11 @@ addEventListener('keydown', e => {
   if(mod && k === 'o'){ e.preventDefault(); $('#file').click(); return; }
   if(mod && k === 'e'){ e.preventDefault(); exportCube(65); return; }
   if(typing || mod) return;
+  if(e.key === '?'){ toggleKeys(); return; }
+  if(!$('#keys').hidden){ if(e.key === 'Escape') toggleKeys(false); return; }
+  if(e.shiftKey && k === 's'){ toggleScopes(); return; }
+  if(e.shiftKey && k === 'w'){ S.wf = S.wf === 'parade' ? 'luma' : 'parade'; syncView(); dirty = true; return; }
+  if(/^[1-7]$/.test(e.key)){ const p = STEPS[+e.key-1]; if(!$(`#tools [data-go="${p}"]`).matches('.noRes') || !document.body.classList.contains('resolve')) showPage(p); return; }
   if(e.key === ' ' && video){ e.preventDefault(); togglePlay(); }
   else if(k === 'b'){ S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; }
   else if(k === 'p' || k === 'u'){ setPicking(!picking); }
