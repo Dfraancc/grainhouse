@@ -40,7 +40,7 @@ const errors = [];
 const GLSL = /ERROR: \d+:\d+|undeclared identifier|shader|LINK_STATUS/i;
 const watch = page => {
   page.on('console', m => { const t = m.text();  // 4xx are logged below, with URL; Chrome reports WebGL errors as warnings
-    if((m.type() === 'error' && !/Failed to load resource/.test(t)) || (m.type() === 'warning' && /WebGL|GL_INVALID|GL ERROR/i.test(t))) errors.push(t); });
+    if((m.type() === 'error' && !/Failed to load resource/.test(t)) || (m.type() === 'warning' && /WebGL|GL_INVALID|GL ERROR|shader disabled/i.test(t))) errors.push(t); });
   page.on('pageerror', e => { errors.push('pageerror: ' + e.message);
     if(GLSL.test(e.message)) console.log(`\n!!!! SHADER COMPILE/LINK ERROR: ${e.message.split('\n').slice(0, 4).join(' / ')}\n`); });
   page.on('response', r => { if(r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errors.push(`HTTP ${r.status()} ${r.url()}`); });
@@ -211,6 +211,66 @@ try {
     await page.evaluate(() => { while(stills.length) deleteStill(stills[0]); localStorage.removeItem('ghStills'); });
     noNewErrors('stills', e0); e0 = errors.length;
   } else check('stills', true, 'skipped: no #grabStill');
+
+  // 8. UI shortcuts and scopes strip (67): ? opens the key sheet, Esc closes, ⇧S hides scopes, ⇧W switches waveform/parade.
+  { await page.mouse.click(5, 500); // focus the page, not an input
+    await page.keyboard.press('Shift+Slash');
+    check('? opens shortcut sheet', await page.isVisible('#keys'));
+    await page.keyboard.press('Escape');
+    check('Esc closes shortcut sheet', !(await page.isVisible('#keys')));
+    const sc0 = await page.isVisible('#scopesP');
+    await page.keyboard.press('Shift+KeyS'); const sc1 = await page.isVisible('#scopesP');
+    await page.keyboard.press('Shift+KeyS'); const sc2 = await page.isVisible('#scopesP');
+    check('⇧S toggles scopes strip', sc0 && !sc1 && sc2);
+    const w0 = await page.evaluate(() => S.wf); await page.keyboard.press('Shift+KeyW');
+    check('⇧W switches waveform / parade', w0 !== await page.evaluate(() => S.wf));
+    await page.keyboard.press('Shift+KeyW');
+    sane('after shortcuts', await stats(page));
+    noNewErrors('shortcuts', e0); e0 = errors.length; }
+
+  // 9. Qualifier + window (44): skin pick gives a clean matte, correction stays in the key, matte never leaves the screen,
+  //    window keeps the qualifier out of LUTs, q* keys round-trip through undo and save/load.
+  if(await page.locator('#qualBtn').count()){
+    await page.click('#chartBtn'); await page.click('#resetBtn');
+    // chart patches (1920x1080 source): skin #f2d0b8, blue #2f4fb0, grey ramp
+    const SKIN = [(40+6*100+46)*1.5/1920, 260*1.5/1080], BLUE = [(40+2*100+46)*1.5/1920, 260*1.5/1080];
+    const px = (u, v) => page.evaluate(async ([u, v]) => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const c = document.querySelector('#c'), t = document.createElement('canvas'); t.width = t.height = 1;
+      t.getContext('2d').drawImage(c, Math.floor(u*c.width), Math.floor(v*c.height), 1, 1, 0, 0, 1, 1); return [...t.getContext('2d').getImageData(0, 0, 1, 1).data].slice(0, 3); }, [u, v]);
+    const box = await page.locator('#c').boundingBox();
+    await page.mouse.click(5, 500); await page.keyboard.press('KeyQ');
+    check('Q opens qualifier panel', await page.isVisible('#qualP'));
+    const skin0 = await px(...SKIN), blue0 = await px(...BLUE);
+    await page.click('#qPick'); await page.mouse.click(box.x + SKIN[0]*box.width, box.y + SKIN[1]*box.height);
+    check('pick on skin keys it', await page.evaluate(() => S.qOn === 1 && Math.abs(S.qHue*360 - 24) < 10), `hue ${await page.evaluate(() => (S.qHue*360).toFixed(1))}°`);
+    await page.mouse.move(5, 500); await page.keyboard.press('Shift+KeyH');
+    const mS = await px(...SKIN), mB = await px(...BLUE), view = await page.evaluate(() => S.qView);
+    check('⇧H matte: skin white, blue black', view === 2 && Math.min(...mS) > 200 && Math.max(...mB) < 30, `skin ${mS} blue ${mB}`);
+    await page.selectOption('#qView', '0');
+    await slide(page, '#g-qadj input[type=range]', 1.5); // qExp
+    const skin1 = await px(...SKIN), blue1 = await px(...BLUE), d = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0);
+    check('qualifier exposure changes only the keyed area', d(skin1, skin0) > 15 && d(blue1, blue0) <= 3, `skin Δ${d(skin1, skin0)} blue Δ${d(blue1, blue0)}`);
+    const leak = await page.evaluate(() => { const blue = () => { const c = cv, w = c.width, h = c.height;
+        renderTo(null, w, h, srcTex, {spatial:true, seed, dither:true}); // the exportPNG pass
+        const p = new Uint8Array(4); gl.readPixels(Math.floor(.2234*w), Math.floor((1-.361)*h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return [...p]; };
+      const scope = () => { renderTo(scopeFB, SW, SH, srcTex, {}); const p = readScope(); let m = 0; for(let i=0; i<p.length; i++) m += p[i]; return m/p.length; };
+      S.qView = 0; const e0 = blue(), s0 = scope(); S.qView = 2; const e2 = blue(), s2 = scope(); S.qView = 0; dirty = true;
+      return {e0, e2, s0, s2}; });
+    check('matte never in export or scopes', leak.e0.join() === leak.e2.join() && Math.abs(leak.s0 - leak.s2) < 1e-6, JSON.stringify(leak).slice(0, 160));
+    const lut = await page.evaluate(() => { const L17 = () => Array.from(buildLUT(17)), same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-4);
+      const key = L17(); S.qOn = 0; const off = L17(); S.qOn = 1; S.qWin = 1; const win = L17(); S.qWin = 0; dirty = true;
+      return {keyIn: !same(key, off), winOut: same(win, off)}; });
+    check('LUT: key baked in, left out when a window is on', lut.keyIn && lut.winOut, JSON.stringify(lut));
+    const q = () => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(QDEF).filter(k => k !== 'qView').map(k => [k, S[k]]))));
+    const qA = await q(); await slide(page, '#g-qadj input[type=range]', -1); const qB = await q();
+    await page.click('#undoBtn'); const qU = await q(); await page.click('#redoBtn');
+    check('undo / redo round-trip q* keys', qU === qA && (await q()) === qB && qA !== qB);
+    const gp = await download(page, 'saveGrade'); await page.click('#resetBtn');
+    await page.setInputFiles('#gradeFile', gp); await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Grade loaded'), null, {timeout: 10000}).catch(() => {});
+    check('save / load round-trip q* keys', (await q()) === qB);
+    await page.click('#qReset'); await page.keyboard.press('KeyQ');
+    noNewErrors('qualifier', e0); e0 = errors.length;
+  } else check('qualifier', true, 'skipped: no #qualBtn');
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);
 } finally {
