@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grainhouse</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg0:#1a1a1c;--bg:#1f1f21;--card:#262628;--raised:#2e2e31;--hover:#38383c;
+  --line:rgba(237,237,237,.07);--line2:rgba(237,237,237,.14);
+  --t1:#ededed;--t2:#a1a1a6;--t3:#85858b;--acc:#e0a446;
+  --ease:cubic-bezier(.22,1,.36,1);--mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--t1);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;-webkit-user-select:none}
+body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:40px 40px minmax(0,1fr)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12px}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:2px solid rgba(224,164,70,.7);outline-offset:1px}
+
+/* header */
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;background:var(--bg0);border-bottom:1px solid var(--line);position:relative}
+.brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;margin-right:4px}
+.brand i{width:12px;height:12px;border-radius:3px;background:#757575;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.group{display:flex;align-items:center;gap:4px}
+.sep{width:1px;height:20px;background:var(--line)}
+.spacer{flex:1}
+.btn{height:28px;padding:0 10px;border-radius:6px;background:var(--raised);border:1px solid var(--line);color:var(--t1);font:inherit;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .12s var(--ease)}
+.btn:hover{background:var(--hover)}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.35;pointer-events:none}
+.btn.icon{width:28px;padding:0;justify-content:center}
+.btn.on{border-color:rgba(224,164,70,.55);color:var(--acc)}
+.btn.primary{background:var(--t1);color:#141415;border-color:transparent;font-weight:500;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.btn.primary:hover{background:#ffffff}
+.btn input[type=file]{display:none}
+#libCat{flex:1;min-width:0}#libQ{width:96px;outline:none}#libQ:focus{border-color:var(--line2)}
+#libList{height:150px;overflow:auto;margin:8px 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg0)}
+#libList button{display:flex;width:100%;height:28px;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--t1);font:inherit;text-align:left}
+#libList button:hover{background:var(--raised)}#libList button.on{background:var(--raised);color:var(--acc)}
+#libList small{margin-left:auto;color:var(--t3);font-size:11px;white-space:nowrap}
+#libList .grp{padding:8px 8px 4px;color:var(--t3);font-size:11px}
+select.btn{-webkit-appearance:none;appearance:none;padding-right:26px;background:var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%2385858b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center}
+.readout{position:absolute;right:12px;bottom:8px;color:var(--t2);pointer-events:none;text-shadow:0 1px 2px #000}
+.readout b{font-weight:400;color:var(--t3);margin-left:8px}
+#transport[hidden]{display:none}
+#scrub{width:180px}
+kbd{font-family:var(--mono);font-size:11px;color:var(--t3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;line-height:16px}
+
+/* menu */
+.menu{position:absolute;right:12px;top:44px;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:4px;width:232px;box-shadow:0 12px 32px rgba(0,0,0,.5);z-index:10;opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .18s var(--ease),transform .18s var(--ease)}
+.menu.open{opacity:1;transform:none;pointer-events:auto}
+.menu button{display:flex;justify-content:space-between;align-items:center;width:100%;height:32px;padding:0 10px;border:0;background:none;color:var(--t1);font:inherit;border-radius:6px;text-align:left}
+.menu button:hover{background:var(--raised)}
+.menu button span{color:var(--t3);font-family:var(--mono);font-size:11px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px}
+
+/* main */
+main{display:grid;grid-template-columns:auto minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr);grid-template-areas:"left view panel";gap:1px;background:var(--line);min-width:0;min-height:0}
+#left{grid-area:left;display:flex;background:var(--bg);min-height:0}
+#left[hidden],#gbar[hidden],#scopesP[hidden]{display:none}
+#gbar{position:absolute;width:46px;display:block;pointer-events:none}
+#skinKey{position:absolute;transform:translateX(-50%);display:flex;border-radius:4px;overflow:hidden;pointer-events:none;font:500 11px -apple-system,system-ui,sans-serif}
+#skinKey[hidden]{display:none}#skinKey i{font-style:normal;background:var(--c);color:#141415;padding:4px 16px}
+#lstack{width:364px;display:flex;flex-direction:column;min-height:0}
+#curvesP{flex:none}
+#curvesP .cwrap{flex:none;aspect-ratio:4/3}
+#scopesP{flex:1;border-top:1px solid var(--line)}
+#scopesP .srow{flex-direction:column}
+#modes{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;height:100%}
+#modes button{display:flex;align-items:center;gap:8px;padding:0 14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--t2);font:inherit}
+#modes button:hover{color:var(--t1)}
+#modes button.on{color:var(--t1);border-bottom-color:var(--acc)}
+#tools{display:flex;align-items:center;gap:2px;padding:0 12px;background:var(--bg0);border-bottom:1px solid var(--line)}
+.tool{height:30px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border-radius:6px;border:0;background:none;color:var(--t2);font:inherit;white-space:nowrap}
+.tool.icon{width:30px;padding:0;justify-content:center}
+.tool:hover{color:var(--t1);background:var(--hover)}
+.tool.on{color:var(--t1);background:var(--raised)}
+.tool.on svg{color:var(--acc)}
+.tool.offp{color:var(--t3);text-decoration:line-through}
+.tool[hidden]{display:none}
+.tlabel{color:var(--t3);font-size:12px;margin-right:4px}
+.tsep{width:1px;height:18px;background:var(--line2);margin:0 8px}
+#view{grid-area:view;display:flex;align-items:center;justify-content:center;background:#0b0b0c;padding:16px;min-height:0;position:relative}
+#view canvas{max-width:100%;max-height:100%;display:block;touch-action:none}
+#view.picking canvas{cursor:crosshair}
+#view.split canvas{cursor:ew-resize}
+#view.tooling canvas{cursor:ns-resize}
+#view.sbs{gap:16px}#view.sbs canvas,#refImg{max-width:calc(50% - 8px);max-height:100%;display:block}#refImg[hidden]{display:none}
+#hud{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:rgba(20,20,22,.88);border:1px solid var(--line2);border-radius:8px;padding:4px 10px;font:12px var(--mono);font-variant-numeric:tabular-nums;color:var(--t1);pointer-events:none;white-space:nowrap}
+#hud[hidden]{display:none}#hud b{font:500 12px -apple-system,system-ui,sans-serif}#hud span{color:var(--t3)}
+.field[hidden]{display:none}
+body:not(.resolve) .onlyRes,body.resolve .noRes{display:none!important}
+#drop{position:absolute;inset:8px;border:1px dashed var(--line2);border-radius:12px;display:none;align-items:center;justify-content:center;color:var(--t2);background:rgba(11,11,12,.7)}
+body.dragging #drop{display:flex}
+
+.panel{background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0}
+.ptabs{display:flex;align-items:center;gap:2px;padding:8px 8px 0;overflow:hidden;min-width:0}
+#ctabs .tab{padding:0 6px}
+.tab{height:24px;padding:0 8px;border-radius:5px;border:1px solid transparent;background:none;color:var(--t2);font:inherit;font-size:12px;display:inline-flex;white-space:nowrap;flex:none;align-items:center;gap:6px;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.tab:hover{color:var(--t1)}
+.tab.on{background:var(--raised);border-color:var(--line);color:var(--t1)}
+.tab .dot{width:6px;height:6px;border-radius:3px;background:var(--c)}
+.tab.mod::after{content:"";width:4px;height:4px;border-radius:2px;background:var(--acc)}
+.tabsep{width:1px;height:14px;background:var(--line);margin:0 4px}
+.cwrap{flex:1;min-height:0;position:relative;margin:8px}
+.cwrap canvas{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%;aspect-ratio:4/3;border-radius:8px;outline:none;display:block}
+.cfoot{display:flex;align-items:center;gap:8px;padding:0 8px 8px;color:var(--t3);font-size:12px;height:32px;min-width:0}
+.cfoot .num{width:60px;flex:none}
+.cfoot .tab{margin-left:auto;flex:none}
+#shint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:var(--t3);font-size:12px}
+#chover{color:var(--t2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .num{cursor:ew-resize}
+#wheels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
+.wheel{display:flex;flex-direction:column;align-items:center;gap:4px}
+.wheel canvas{width:100%;aspect-ratio:1;cursor:grab;touch-action:none}
+.wheel canvas:active{cursor:grabbing}
+.wlab{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:12px;color:var(--t2)}
+.wlab .num{width:58px;cursor:ew-resize}
+.wrgb{font:11px var(--mono);color:var(--t3);display:flex;gap:6px}
+.num{width:64px;height:24px;background:var(--raised);border:1px solid var(--line);border-radius:5px;color:var(--t1);font-family:var(--mono);font-size:12px;padding:0 6px;text-align:right;-webkit-user-select:text;user-select:text}
+.num::-webkit-inner-spin-button{display:none}
+.num:disabled{opacity:.35}
+.srow{flex:1;display:flex;gap:8px;padding:8px;min-height:0}
+.sc{position:relative;flex:1;min-width:0}
+.sc{min-height:0}
+.sc.sq{container-type:size}
+.sc.sq canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);margin:auto}
+.sc canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;background:#0b0b0c;display:block}
+
+/* inspector */
+aside{grid-area:panel;background:var(--bg);overflow:auto;min-width:0;min-height:0}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;height:44px;padding:0 16px;font-weight:500;display:flex;justify-content:space-between;align-items:center;color:var(--t1)}
+summary::-webkit-details-marker{display:none}
+.page{padding:0 16px 16px;columns:280px;column-gap:32px}
+.page>*{break-inside:avoid}
+.phead,#wheels,.page>.hint{column-span:all}
+.phead .tab{margin-right:12px}
+.page[hidden]{display:none}
+.phead{display:flex;align-items:center;height:40px}
+.phead h3{margin:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.phead .tab,.phead .sw{flex:none}
+.field.chk{grid-template-columns:1fr auto;cursor:pointer}
+.page.isoff>:not(.phead){opacity:.4}
+.pfoot{margin-top:16px;display:flex;justify-content:flex-end}
+.sw{position:relative;width:32px;height:18px;flex:none;cursor:pointer}
+.sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:9px;background:var(--hover);border:1px solid var(--line2);transition:background-color .15s var(--ease)}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--t2);transition:transform .15s var(--ease)}
+.sw input:checked+i{background:rgba(224,164,70,.3);border-color:rgba(224,164,70,.6)}
+.sw input:checked+i::after{transform:translateX(14px);background:var(--acc)}
+.sw input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
+.step{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line2);color:var(--t2);font:500 11px var(--mono);margin-right:10px}
+.shint{margin-left:auto;color:var(--t3);font-size:11px;padding-right:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+summary svg{color:var(--t3);transition:transform .2s var(--ease)}
+details[open] summary svg{transform:rotate(180deg)}
+.sbody{padding:0 16px 16px}
+.row{display:grid;grid-template-columns:1fr 64px;grid-template-areas:"l n" "r r";align-items:center;column-gap:8px;margin:4px 0 8px}
+.row>span{grid-area:l}.row>input[type=range]{grid-area:r}
+.row>.num{grid-area:n;justify-self:end;background:none;border-color:transparent}
+.row>.num:hover,.row>.num:focus{border-color:var(--line2)}
+.row span,.field span{color:var(--t2)}
+.field{display:grid;grid-template-columns:84px 1fr;gap:8px;align-items:center;height:32px}
+.field select.btn{width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{color:var(--t3);font-size:12px;margin:8px 0 0}
+#pts{margin-top:8px}
+.pt{display:flex;align-items:center;gap:8px;height:28px;font-size:12px;color:var(--t2)}
+.pt .sw{width:12px;height:12px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.pt .tab{margin-left:auto}
+.foot{padding:16px}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:20px;width:100%;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--track,rgba(237,237,237,.16));border-radius:2px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:6px;background:var(--t1);margin-top:-4.5px;box-shadow:0 0 0 2px var(--bg);border:0;transition:background-color .15s var(--ease)}
+input[type=range]:active::-webkit-slider-thumb{background:var(--acc)}
+input[type=range]::-moz-range-track{height:2px;background:rgba(237,237,237,.16)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;background:var(--t1);border:0}
+
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7 4 19 12 7 20 7 4"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1Z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-temp" viewBox="0 0 24 24"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0Z"/></symbol>
+  <symbol id="i-wheels" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="9" r="5.5"/><circle cx="12" cy="15" r="5.5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.5 4.5 2.5 6.5 7 7-4.5.5-6.5 2.5-7 7-.5-4.5-2.5-6.5-7-7 4.5-.5 6.5-2.5 7-7Z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-expo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></symbol>
+  <symbol id="i-skin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/></symbol>
+  <symbol id="i-pick" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
+</svg>
+
+<header>
+  <div class="brand"><i></i>Grainhouse</div>
+  <div class="group noRes">
+    <label class="btn"><svg class="i"><use href="#i-open"/></svg>Open<input id="file" type="file" accept="image/*,video/*,.tif,.tiff,.cube,.json"></label>
+    <button class="btn" id="chartBtn">Test chart</button>
+  </div>
+  <div class="group" id="transport" hidden>
+    <div class="sep"></div>
+    <button class="btn icon" id="playBtn" title="Play / pause (Space)"><svg class="i"><use href="#i-pause"/></svg></button>
+    <input type="range" id="scrub" min="0" max="1" step="0.001" value="0">
+    <span class="mono" id="tc" style="color:var(--t2)">0:00.00</span>
+  </div>
+  <nav id="modes"><button data-mode="base"><svg class="i"><use href="#i-film"/></svg>Base correction</button><button data-mode="match"><svg class="i"><use href="#i-eye"/></svg>Shot matching</button><button data-mode="final"><svg class="i"><use href="#i-wheels"/></svg>Final grading</button></nav>
+  <div class="spacer"></div>
+  <div class="group">
+    <button class="btn" id="resetBtn" title="Reset the whole grade"><svg class="i"><use href="#i-reset"/></svg>Reset all</button>
+    <button class="btn icon" id="undoBtn" title="Undo (⌘Z)"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button class="btn icon" id="redoBtn" title="Redo (⇧⌘Z)"><svg class="i"><use href="#i-redo"/></svg></button>
+  </div>
+  <button class="btn onlyRes" id="cancelRes">Cancel</button>
+  <button class="btn primary onlyRes" id="applyRes">Apply to Resolve</button>
+  <button class="btn primary noRes" id="exportBtn">Export<svg class="i"><use href="#i-down"/></svg></button>
+  <div class="menu" id="menu" role="menu">
+    <button data-act="png">Still image (PNG)<span>full res</span></button>
+    <button data-act="batch">Batch: grade several stills<span>PNG</span></button>
+    <button data-act="lut65">LUT, 65 point<span>.cube</span></button>
+    <button data-act="lut33">LUT, 33 point<span>.cube</span></button>
+    <hr>
+    <button data-act="saveGrade">Save grade<span>.json</span></button>
+    <button data-act="loadGrade">Load grade<span>.json</span></button>
+    <hr>
+    <button data-act="test">Run self-test<span></span></button>
+  </div>
+  <input id="gradeFile" type="file" accept=".json" hidden>
+  <input id="batchFile" type="file" accept="image/*,.tif,.tiff" multiple hidden>
+  <input id="matchFile" type="file" accept="image/*,.tif,.tiff" hidden>
+</header>
+<nav id="tools">
+  <button class="tool" data-go="convert" data-mode="base"><svg class="i"><use href="#i-film"/></svg>Convert</button>
+  <button class="tool" data-go="exposure" data-mode="base"><svg class="i"><use href="#i-sun"/></svg>Exposure</button>
+  <button class="tool" data-go="skin" data-mode="base"><svg class="i"><use href="#i-temp"/></svg>Skin</button>
+  <button class="tool" data-go="match" data-mode="match"><svg class="i"><use href="#i-eye"/></svg>Match</button>
+  <button class="tool" data-go="colour" data-mode="final"><svg class="i"><use href="#i-wheels"/></svg>Colour</button>
+  <button class="tool" data-go="look" data-mode="final"><svg class="i"><use href="#i-cube"/></svg>Look</button>
+  <button class="tool noRes" data-go="fx" data-mode="final"><svg class="i"><use href="#i-spark"/></svg>Effects</button>
+  <i class="tsep"></i>
+  <button class="tool" id="cgBtn" title="Click and grade: press on the image and drag. Up and down brightens or darkens that tone, sideways changes its saturation (G)"><svg class="i"><use href="#i-pick"/></svg>Click &amp; grade</button>
+  <span class="spacer"></span>
+  <select class="btn" id="pq" title="Preview quality. Export is always full resolution" aria-label="Preview quality"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select>
+  <span class="tlabel">Overlays</span>
+  <button class="tool icon" data-ov="1" title="Exposure zones: the curve shows where to drag"><svg class="i"><use href="#i-expo"/></svg></button>
+  <button class="tool icon" data-ov="2" title="Skin tones: the hue curve shows where to drag"><svg class="i"><use href="#i-skin"/></svg></button>
+  <i class="tsep"></i>
+  <button class="tool" id="cmpBtn" title="Compare with the original (B)"><svg class="i"><use href="#i-eye"/></svg><span>Compare</span></button>
+</nav>
+
+<main>
+  <div id="view">
+    <canvas id="c"></canvas>
+    <img id="refImg" hidden alt="Reference shot">
+    <canvas id="gbar" hidden aria-label="False colour scale"></canvas>
+    <div id="skinKey" hidden><i style="--c:#33d94d">Too green</i><i style="--c:#ffd11a">Ideal skin</i><i style="--c:#ff33cc">Too red</i></div>
+    <div id="hud" hidden></div>
+    <span class="mono readout" id="readout"></span>
+    <div id="drop">Drop an image, video, .cube or grade file</div>
+  </div>
+  <div id="left" hidden>
+    <div id="lstack">
+    <section class="panel" id="curvesP">
+      <div class="ptabs" id="ctabs">
+        <button class="tab" data-k="Y" style="--c:#ededed"><i class="dot"></i>Y</button>
+        <button class="tab" data-k="R" style="--c:#e5484d"><i class="dot"></i>R</button>
+        <button class="tab" data-k="G" style="--c:#4cc38a"><i class="dot"></i>G</button>
+        <button class="tab" data-k="B" style="--c:#4c8dff"><i class="dot"></i>B</button>
+        <i class="tabsep"></i>
+        <button class="tab" data-k="HH" title="Hue vs hue">Hue/Hue</button>
+        <button class="tab" data-k="HS" title="Hue vs saturation">Hue/Sat</button>
+        <button class="tab" data-k="LS" title="Luma vs saturation">Lum/Sat</button>
+      </div>
+      <div class="cwrap"><canvas id="cc" tabindex="0" aria-label="Curve editor"></canvas></div>
+      <div class="cfoot">
+        <span>In</span><input class="num" id="cin" type="number" step="0.001" disabled>
+        <span>Out</span><input class="num" id="cout" type="number" step="0.001" disabled>
+        <span class="mono" id="chover"></span>
+        <button class="tab" id="cReset" title="Reset this curve">Reset</button>
+      </div>
+    </section>
+    <section class="panel" id="scopesP" hidden>
+      <div class="ptabs" id="stabs">
+        <button class="tab on" data-w="luma">Waveform</button>
+        <button class="tab" data-w="parade">RGB parade</button>
+        <span class="shint" id="shint"></span>
+      </div>
+      <div class="srow">
+        <div class="sc" id="scWf"><canvas id="wf"></canvas></div>
+        <div class="sc sq" id="scVs"><canvas id="vs"></canvas></div>
+        <div class="sc" id="scHi"><canvas id="hist"></canvas></div>
+      </div>
+    </section>
+    </div>
+  </div>
+<aside>
+  <section class="page" data-p="convert" hidden>
+    <div class="phead"><h3>Convert to Rec.709</h3><span class="spacer"></span><button class="tab" data-go="exposure" title="Next step: Exposure">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="convert" checked><i></i></label></div>
+    <div class="field"><span>From</span><select class="btn" id="input"></select></div>
+    <div class="field noRes" id="legalF"><span>Levels</span><select class="btn" id="legal"><option value="1">Video file (limited)</option><option value="0">Still or data (full)</option></select></div>
+    <div id="g-conv"></div>
+    <p class="hint">Pick the camera profile the footage was shot in, or Rec.709 / none for normal video and photos. Tone curve is the ACES 2.0 tone scale: it rolls off highlights, log footage needs it. Set it to 0 for a plain conversion.</p>
+  </section>
+  <section class="page" data-p="exposure" hidden>
+    <div class="phead"><h3>Exposure</h3><span class="spacer"></span><button class="tab" data-go="skin" title="Next step: Skin">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="exposure" checked><i></i></label></div>
+    <div id="g-exp"></div>
+    <p class="hint">The image shows by level while this step is open (Z hides it). Faces belong in the pink band, a grey card in the green one.</p>
+  </section>
+  <section class="page" data-p="skin" hidden>
+    <div class="phead"><h3>Balance and skin</h3><span class="spacer"></span><button class="tab" data-go="match" title="Next step: Shot matching">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="skin" checked><i></i></label></div>
+    <div id="g-wb"></div>
+    <div class="btns"><button class="btn" id="awbBtn" title="Set warmth and tint so the frame averages to neutral">Auto white balance</button><button class="btn" id="pickBtn" title="Pick on image (U)"><svg class="i"><use href="#i-pick"/></svg>Pick on image</button></div>
+    <p class="hint">Skin tones show in colour while this step is open (Z hides it): yellow is on the skin line, green too green, magenta too red. Fix it with Warmth and Tint until the face turns yellow. Pick on image: press on a colour and drag. Sideways shifts hue, up and down brightness, Shift + drag saturation.</p>
+    <div id="pts"></div>
+  </section>
+  <section class="page" data-p="match" hidden>
+    <div class="phead"><h3>Shot matching</h3><span class="spacer"></span><button class="tab" data-go="colour" title="Next step: Colour">Next</button></div>
+    <div class="btns"><button class="btn" id="refBtn">Load reference shot…</button><button class="btn" id="matchBtn" disabled>Match exposure and balance</button></div>
+    <p class="hint">Load a still from the shot this one cuts with. It shows beside the image. Match sets exposure, warmth and tint so the two sit together; finish by eye with E and T, dragging on the image.</p>
+  </section>
+  <section class="page" data-p="colour" hidden>
+    <div class="phead"><h3>Colour</h3><span class="spacer"></span><button class="tab" data-go="look" title="Next step: Look">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="colour" checked><i></i></label></div>
+    <div id="wheels"></div>
+    <p class="hint">Drag a ball toward a colour, scroll over a wheel or drag its number for brightness. Double-click resets.</p>
+    <div id="g-film" style="margin-top:12px"></div>
+  </section>
+  <section class="page" data-p="look" hidden>
+    <div class="phead"><h3>Look</h3><span class="spacer"></span><button class="tab" data-go="fx" title="Next step: Effects">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="look" checked><i></i></label></div>
+    <div class="field"><span>Film look</span><select class="btn" id="look"><option value="-1">None</option><option value="0">Warm Negative</option><option value="1">Silver Retain</option><option value="2">Sodium Night</option><option value="3">Pastel Print</option></select></div>
+    <div id="g-look"></div>
+    <div class="btns" style="margin-top:12px"><select class="btn" id="libCat" aria-label="LUT category"></select><input class="btn" id="libQ" type="search" placeholder="Search LUTs" aria-label="Search LUTs"></div>
+    <div id="libList" role="listbox" aria-label="LUT library"></div>
+    <div class="btns"><button class="btn" id="noLut">No LUT</button><label class="btn">Load .cube<input id="cube" type="file" accept=".cube"></label><span class="hint" id="lutName" style="margin:0"></span></div>
+    <div id="g-lut" style="margin-top:8px"></div>
+  </section>
+  <section class="page noRes" data-p="fx" hidden>
+    <div class="phead"><h3>Film effects</h3><span class="spacer"></span><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="fx" checked><i></i></label></div>
+    <div id="g-fx"></div>
+    <label class="field chk"><span>Effects off while playing</span><input type="checkbox" id="fxLite"></label>
+    <p class="hint">Grain, bloom and halation are the heavy part. Turn them off during playback, or lower the preview quality in the tool bar.</p>
+  </section>
+</aside>
+</main>
+
+
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const cv = $('#c');
+const gl = cv.getContext('webgl2', {preserveDrawingBuffer: true});
+if (!gl) { document.body.textContent = 'Grainhouse needs WebGL2.'; throw new Error('no webgl2'); }
+const hasFloatRT = !!gl.getExtension('EXT_color_buffer_float');
+const MAXT = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+const bridge = window.webkit && window.webkit.messageHandlers; // present inside Grainhouse.app
+
+/* ---------- footage profiles ---------- */
+// Normalised primary matrix (RGB to XYZ) from xy primaries and the D65 white point.
+function npm(p){
+  const xyz = (x, y) => [x/y, 1, (1-x-y)/y], c = [xyz(p[0],p[1]), xyz(p[2],p[3]), xyz(p[4],p[5])], w = xyz(.3127,.329);
+  const P = [0,1,2].map(r => c.map(col => col[r])), k = mul3(inv3(P), [[w[0]],[w[1]],[w[2]]]).map(r => r[0]);
+  return P.map(r => r.map((v, j) => v*k[j]));
+}
+function inv3(m){
+  const [a,b,c] = m[0], [d,e,f] = m[1], [g,h,i] = m[2], A = e*i-f*h, B = f*g-d*i, Cc = d*h-e*g, det = a*A+b*B+c*Cc;
+  return [[A,c*h-b*i,b*f-c*e],[B,a*i-c*g,c*d-a*f],[Cc,b*g-a*h,a*e-b*d]].map(r => r.map(v => v/det));
+}
+function mul3(a, b){ return a.map(r => b[0].map((_, j) => r.reduce((s, v, k) => s + v*b[k][j], 0))); }
+const REC709 = [.64,.33, .30,.60, .15,.06];
+const camTo709 = p => mul3(inv3(npm(REC709)), npm(p)); // row-major 3x3
+const colMajor = m => new Float32Array([m[0][0],m[1][0],m[2][0], m[0][1],m[1][1],m[2][1], m[0][2],m[1][2],m[2][2]]);
+const SGAMUT = [.730,.280, .140,.855, .100,-.050], SG3CINE = [.766,.275, .225,.800, .089,-.087],
+  VSG3 = [.740464264304292,.279364374750660, .089241145423286,.893809528608105, .110488236673827,-.052579333080476],
+  VSG3CINE = [.775901871567345,.274502392854799, .188682902773355,.828684937020288, .101337382499301,-.089187517306263],
+  BT2020 = [.708,.292, .170,.797, .131,.046],
+  // published camera gamuts (xy of R, G, B), all with a D65 white
+  AWG3 = [.684,.313, .221,.848, .0861,-.102], AWG4 = [.7347,.2653, .1424,.8576, .0991,-.0308],
+  CINEMA = [.74,.27, .17,1.14, .08,-.10], VGAMUT = [.730,.280, .165,.840, .100,-.030],
+  RWG = [.780308,.304253, .121595,1.493994, .095612,-.084589],
+  BMDWG5 = [.7177215,.3171181, .2280410,.8615690, .1005841,-.0820452], DWG = [.8000,.3130, .1682,.9877, .0790,-.1155],
+  DGAMUT = [.71,.31, .21,.88, .09,-.08], PROTUNE = [.698448,.193026, .329555,1.024597, .108443,-.034679];
+const I3 = [[1,0,0],[0,1,0],[0,0,1]];
+// Footage menu: label, shader curve id, row-major gamut matrix to Rec.709, the same column-major for GLSL.
+const PROFILES = [
+  ['Rec.709 / none', 0, I3], ['Generic log (flat)', 1, I3],
+  ['Sony S-Log3 / S-Gamut3.Cine', 2, camTo709(SG3CINE)], ['Sony S-Log3 / S-Gamut3', 2, camTo709(SGAMUT)],
+  ['Sony S-Log3 / Venice S-Gamut3.Cine', 2, camTo709(VSG3CINE)], ['Sony S-Log3 / Venice S-Gamut3', 2, camTo709(VSG3)],
+  ['Sony S-Log2 / S-Gamut', 3, camTo709(SGAMUT)], ['Sony S-Log / S-Gamut', 4, camTo709(SGAMUT)],
+  ['Sony HLG / BT.2020', 5, camTo709(BT2020)],
+  ['ARRI LogC3 / ARRI Wide Gamut 3', 6, camTo709(AWG3)], ['ARRI LogC4 / ARRI Wide Gamut 4', 7, camTo709(AWG4)],
+  ['Canon C-Log3 / Cinema Gamut', 8, camTo709(CINEMA)], ['Canon C-Log2 / Cinema Gamut', 9, camTo709(CINEMA)],
+  ['Panasonic V-Log / V-Gamut', 10, camTo709(VGAMUT)], ['RED Log3G10 / REDWideGamutRGB', 11, camTo709(RWG)],
+  ['Blackmagic Film Gen5 / BMD Wide Gamut', 12, camTo709(BMDWG5)], ['DaVinci Intermediate / DaVinci Wide Gamut', 13, camTo709(DWG)],
+  ['DJI D-Log / D-Gamut', 14, camTo709(DGAMUT)], ['GoPro Protune Flat / Protune Native', 15, camTo709(PROTUNE)],
+].map(p => [...p, colMajor(p[2])]);
+document.getElementById('input').innerHTML = PROFILES.map((p, i) => `<option value="${i}">${p[0]}</option>`).join('');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const clone = o => JSON.parse(JSON.stringify(o));
+let toastT;
+function status(t, ms = 3500){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms); }
+
+/* ---------- state ---------- */
+const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0, tone:0, contrast:1, pivot:.5, sat:1, satS:1, satM:1, satH:1, density:0, lutLuma:1, lutColor:1, liftX:0, liftY:0, liftM:0, gamX:0, gamY:0, gamM:0, gainX:0, gainY:0, gainM:0, offX:0, offY:0, offM:0, look:-1, lookAmt:1, off:{},
+             lutMix:1, lutSat:1, lutCon:1, grain:0, hal:0, vig:0, bloom:0, guide:0, cmp:0, split:0.5, wf:'luma'};
+const VIEW_KEYS = ['guide','cmp','split','wf']; // not part of the grade (no undo, not saved)
+const S = {...DEF};
+const pts = []; // point grades {h, w, dh, ds, dv, rgb}
+const CK = ['Y','R','G','B','HH','HS','LS'];
+const CDEF = {Y:[[0,0],[1,1]], R:[[0,0],[1,1]], G:[[0,0],[1,1]], B:[[0,0],[1,1]], HH:[[0,.5],[1,.5]], HS:[[0,.5],[1,.5]], LS:[[0,.5],[1,.5]]};
+const PERIODIC = {HH:1, HS:1};
+let C = clone(CDEF);
+let dirty = true;
+
+/* ---------- curves math ---------- */
+// Curve shape of GIMP and Photoshop: each segment is a cubic Bezier whose handles follow the line through the
+// neighbouring points, so the curve stays round through every point (end segments take half that pull).
+// Ported from ColorCurve by Victor Aguilera (MIT, github.com/vaguilera/ColorCurve), after GIMP's curves tool.
+// The handles sit at 1/3 and 2/3 of each segment in x, so x is linear in t and y(x) is the Bezier at t.
+function makeSpline(P){
+  const n = P.length, H = [];
+  for(let i=0; i<n-1; i++){
+    const [x0, y0] = P[i], [x3, y3] = P[i+1], dx = x3-x0, a = P[i-1], b = P[i+2];
+    let y1, y2;
+    if(!a && !b){ y1 = y0 + (y3-y0)/3; y2 = y0 + 2*(y3-y0)/3; }
+    else if(!a){ y2 = y3 - (b[1]-y0)/(b[0]-x0)*dx/3; y1 = y0 + (y2-y0)/2; }
+    else if(!b){ y1 = y0 + (y3-a[1])/(x3-a[0])*dx/3; y2 = y3 + (y1-y3)/2; }
+    else { y1 = y0 + (y3-a[1])/(x3-a[0])*dx/3; y2 = y3 - (b[1]-y0)/(b[0]-x0)*dx/3; }
+    H.push([x0, dx, y0, y1, y2, y3]);
+  }
+  return x => {
+    if(x <= P[0][0]) return P[0][1];
+    if(x >= P[n-1][0]) return P[n-1][1];
+    let lo = 0, hi = n-1;
+    while(hi - lo > 1){ const mid = (lo+hi) >> 1; if(P[mid][0] <= x) lo = mid; else hi = mid; }
+    const [x0, dx, y0, y1, y2, y3] = H[lo], t = (x-x0)/dx, u = 1-t;
+    return u*u*u*y0 + 3*u*u*t*y1 + 3*u*t*t*y2 + t*t*t*y3;
+  };
+}
+function splineFor(k){
+  const P = C[k];
+  if(!PERIODIC[k]){ const f = makeSpline(P); return x => clamp(f(x), 0, 1); }
+  const p = P.slice(0, -1); // last point duplicates the first (hue wraps)
+  const f = makeSpline([...p.map(q => [q[0]-1, q[1]]), ...p, ...p.map(q => [q[0]+1, q[1]])]);
+  return x => clamp(f(x), 0, 1);
+}
+const isDefCurve = k => JSON.stringify(C[k]) === JSON.stringify(CDEF[k]);
+
+/* ---------- shaders ---------- */
+const VS = `#version 300 es
+in vec2 p; out vec2 v_uv;
+void main(){ v_uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`;
+
+// False colour by output level (display luma): [upper bound, colour or 'g' for a grey ramp, name].
+const FC = [[.02,[.13,.03,.3],'Crushed'], [.08,[.13,.1,.42],'Black'], [.15,[.1,.42,.45],'Deep shadow'], [.22,[.15,.6,.58],'Shadow'],
+  [.42,'g'], [.52,[.45,.55,.2],'18% grey'], [.55,[.55,.55,.55]], [.70,[.9,.55,.5],'Skin'], [.78,[.75,.75,.75]],
+  [.86,[.9,.9,.9]], [.94,[.95,.92,.25],'Bright'], [.99,[1,.55,.1],'Near clip'], [2,[1,.12,.12],'Clipped']];
+const fcGrey = y => .2 + .6*y; // 20-42: grey ramp
+const FS = `#version 300 es
+precision highp float; precision highp sampler2D; precision highp sampler3D;
+in vec2 v_uv; out vec4 o;
+uniform sampler2D u_src, u_curves; uniform sampler3D u_lut;
+uniform int u_legal; uniform mat3 u_gamut;
+uniform int u_input, u_look, u_npts, u_spatial, u_guide, u_curvesOn, u_hueOn;
+uniform vec3 u_lift, u_gamma, u_gain, u_offset;
+uniform float u_shExp, u_midExp, u_hiExp, u_pivot, u_satS, u_satM, u_satH, u_density, u_lutLuma, u_lutColor;
+uniform vec2 u_iso; // hue and width isolated by overlay 4
+uniform float u_exp, u_temp, u_tint, u_tone, u_contrast, u_sat, u_lookAmt, u_lutMix, u_lutN;
+uniform float u_grain, u_hal, u_vig, u_seed, u_split, u_dither, u_bloom, u_lutSat, u_lutCon;
+uniform vec2 u_res;
+uniform vec3 u_pts[4]; // hue, width, -
+uniform vec3 u_adj[4]; // hue shift, sat gain, value offset
+const vec3 LW = vec3(.2126,.7152,.0722);
+const float CT = 4095.;
+
+// Camera curves take y = 10-bit code value / 1023. Formulas: Sony S-Log3 / S-Log2 / S-Log technical summaries, ITU-R BT.2100 HLG.
+float slog3(float y){ return y >= 171.2102946929/1023. ? pow(10.,(y*1023.-420.)/261.5)*.19-.01 : (y*1023.-95.)*.01125/(171.2102946929-95.); }
+float slog1(float y){ float x = (y*1023.-64.)/876.; return .9*(x >= .03 ? pow(10.,(x-.646596)/.432699)-.037584 : (x-.030001222851889303)/5.); }
+float hlg(float y){ return (y <= .5 ? y*y/3. : (exp((y-.55991073)/.17883277)+.28466892)/12.)*(.18/.0481333333); } // 38% signal = 18% grey (BT.2408)
+// Generic log: mid grey 0.18 at code 0.41, 16 stops over 0..1. Not a camera vendor curve.
+// Published log curves, code value (0-1 of 10-bit full range) to scene linear, 18% grey at 0.18.
+float camLog(int id, float x){
+  if(id==6) return x > .149658 ? (pow(10.,(x-.385537)/.247190)-.052272)/5.555556 : (x-.092809)/5.367655; // ARRI LogC3, EI 800
+  if(id==7) return x >= 0. ? (exp2(14.*(x-.0928641)/.9071359+6.)-64.)/2231.8263 : x*.1135972-.0180570;   // ARRI LogC4
+  if(id==8 || id==9) x = (x*1023.-64.)/876.; // Canon curves are defined on IRE
+  if(id==8){ if(x < .097465473) return -(pow(10.,(.12783901-x)/.36726845)-1.)/14.98325*.9;              // Canon C-Log3
+             if(x <= .15277891) return (x-.12512219)/1.9754798*.9;
+             return (pow(10.,(x-.12240537)/.36726845)-1.)/14.98325*.9; }
+  if(id==9) return (x < .092864125 ? -(pow(10.,(.092864125-x)/.24136077)-1.) : pow(10.,(x-.092864125)/.24136077)-1.)/87.099375*.9; // C-Log2
+  if(id==10) return x < .181 ? (x-.125)/5.6 : pow(10.,(x-.598206)/.241514)-.00873;                     // Panasonic V-Log
+  if(id==11) return x < 0. ? x/15.1927-.01 : (pow(10.,x/.224282)-1.)/155.975327-.01;                     // RED Log3G10
+  if(id==12) return x < .13388478 ? (x-.09246575)/8.28360593 : exp((x-.53001334)/.08692876)-.00549407;  // Blackmagic Film Gen5
+  if(id==13) return x <= .02740668 ? x/10.44426855 : exp2(x/.07329248-7.)-.0075;                         // DaVinci Intermediate
+  if(id==14) return x <= .14 ? (x-.0929)/6.025 : (pow(10.,3.89616*x-2.27752)-.0108)/.9892;              // DJI D-Log
+  return (pow(113.,x)-1.)/112.;                                                                          // GoPro Protune
+}
+vec3 toLin(vec3 c){
+  if(u_input==0) return pow(max(c,0.),vec3(2.4));
+  if(u_input==1) return .18*exp2((c-.41)*16.);
+  if(u_legal==1) c = (c*876.+64.)/1023.; // the browser expanded video levels 64-940 to 0-1
+  vec3 x = u_input>=6 ? vec3(camLog(u_input,c.r),camLog(u_input,c.g),camLog(u_input,c.b))
+         : u_input==2 ? vec3(slog3(c.r),slog3(c.g),slog3(c.b))
+         : u_input==3 ? vec3(slog1(c.r),slog1(c.g),slog1(c.b))*(219./155.)
+         : u_input==4 ? vec3(slog1(c.r),slog1(c.g),slog1(c.b))
+         : vec3(hlg(c.r),hlg(c.g),hlg(c.b));
+  return u_gamut*x; // camera primaries to Rec.709, both D65
+}
+
+// Curve tables: 4096 float samples per row, read exactly and interpolated here
+// (linear filtering of float textures is optional in WebGL2).
+float curve(int row, float x){
+  float f = clamp(x,0.,1.)*CT; float i = min(floor(f), CT-1.);
+  float a = texelFetch(u_curves, ivec2(int(i),row), 0).r, b = texelFetch(u_curves, ivec2(int(i)+1,row), 0).r;
+  return mix(a, b, f-i);
+}
+
+vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.);
+  vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
+  vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));
+  float d=q.x-min(q.w,q.y), e=1e-10;
+  return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)), d/(q.x+e), q.x); }
+vec3 hsv2rgb(vec3 c){ vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.); return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y); }
+vec3 sc(vec3 c){ return c*c*(3.-2.*c); }
+
+vec3 lookFn(vec3 c, int k){
+  float y = dot(c,LW);
+  if(k==0){        // Warm Negative: cool shadows, warm highlights, gentle S
+    c = mix(vec3(y),c,.9);
+    c += mix(vec3(-.015,.005,.025), vec3(.035,.012,-.03), smoothstep(.1,.9,y));
+    c = mix(c, sc(clamp(c,0.,1.)), .35);
+  } else if(k==1){ // Silver Retain: low saturation, hard contrast
+    c = mix(c,vec3(y),.5);
+    c = mix(c, sc(clamp(c,0.,1.)), .7) * vec3(1.,1.,.98);
+  } else if(k==2){ // Sodium Night: teal-green shadows, amber highlights, soft blacks
+    c = mix(vec3(y),c,.85);
+    c += mix(vec3(0.,.02,.035), vec3(.03,.02,-.01), smoothstep(.2,.9,y));
+    c = mix(c*.95+.015, sc(clamp(c,0.,1.)), .25);
+  } else {         // Pastel Print: lifted blacks, low contrast, pink highlights
+    c = mix(vec3(y),c,.8)*.88 + .07;
+    c += vec3(.015,-.005,.01)*smoothstep(.4,1.,y);
+  }
+  return c;
+}
+
+// ACES 2.0 SDR tone scale (100 nit peak): 18% grey to 10%, smooth shoulder. Output is display linear.
+float aces2(float x){ float f = 1.0471038*pow(max(x,0.)/(max(x,0.)+.9198583), 1.15); return f*f/(f+.04); }
+vec3 grade(vec3 src){
+  vec3 lin = toLin(src)*exp2(u_exp);
+  { // shadows / midtones / highlights exposure, weighted by stops from 18% grey (-6 to +3)
+    float t = clamp((log2(max(dot(lin,LW), 1e-6)/.18)+6.)/9., 0., 1.);
+    lin *= exp2(u_shExp*(1.-t)*(1.-t) + u_midExp*2.*t*(1.-t) + u_hiExp*t*t); }
+  lin *= vec3(1.+.25*u_temp, 1.-.2*u_tint, 1.-.25*u_temp);
+  lin = max(lin,0.);
+  // tone scale on the RGB max, so hues hold; near white, colour eases toward neutral like film
+  float mx = max(lin.r, max(lin.g, lin.b)), mt = aces2(mx);
+  vec3 tm = mx > 0. ? lin*(mt/mx) : vec3(0.);
+  tm = clamp(mix(tm, vec3(dot(tm, LW)), .5*smoothstep(.6, 1., mt)), 0., 1.);
+  lin = mix(min(lin,1.), tm, u_tone);
+  vec3 d = pow(lin, vec3(1./2.4));
+  // primaries, per channel, in display space: offset, lift (white stays), gain (black stays), gamma (both stay)
+  d = (d + u_offset) + u_lift*(1.-(d + u_offset));
+  d = pow(max(d*(1.+u_gain), 0.), exp(-u_gamma));
+  d = (d-u_pivot)*u_contrast+u_pivot;
+  d = mix(vec3(dot(d,LW)), d, u_sat);
+  { float y = clamp(dot(d,LW), 0., 1.); d = mix(vec3(dot(d,LW)), d, u_satS*(1.-y)*(1.-y) + u_satM*2.*y*(1.-y) + u_satH*y*y); }
+  if(u_density > 0.){ // subtractive film density: saturated colours get darker and deeper, greys stay
+    d = clamp(d,0.,1.); float s = max(d.r,max(d.g,d.b)) - min(d.r,min(d.g,d.b));
+    d *= 1. - u_density*.5*s; d = mix(vec3(dot(d,LW)), d, 1. + u_density*.35*s); }
+  d = clamp(d,0.,1.);
+  d = mix(d, clamp(lookFn(d,u_look),0.,1.), u_lookAmt);
+  if(u_lutMix>0.){ float N=u_lutN; vec3 l = texture(u_lut, d*(N-1.)/N+.5/N).rgb;
+    l = (l-.5)*u_lutCon+.5; l = mix(vec3(dot(l,LW)), l, u_lutSat); // the LUT's own contrast and saturation
+    float yl = dot(l,LW), yd = dot(d,LW); // luma mix: the LUT's tone; colour mix: its colour
+    l = mix(yd, yl, u_lutLuma) + mix(d-yd, l-yl, u_lutColor);
+    d = mix(d, clamp(l,0.,1.), u_lutMix); }
+  if(u_curvesOn==1){
+    d = clamp(d,0.,1.);
+    d = vec3(curve(1,curve(0,d.r)), curve(2,curve(0,d.g)), curve(3,curve(0,d.b)));
+  }
+  if(u_hueOn==1){
+    d = clamp(d,0.,1.);
+    float y = dot(d,LW); vec3 h = rgb2hsv(d); float h0 = h.x;
+    h.x = fract(h0 + (curve(4,h0)-.5)*.5);                       // +-90 degrees
+    h.y = clamp(h.y * 2.*curve(5,h0) * 2.*curve(6,y), 0., 1.);    // x0..x2 each
+    d = hsv2rgb(h);
+  }
+  for(int i=0;i<4;i++){
+    if(i>=u_npts) break;
+    vec3 h = rgb2hsv(clamp(d,0.,1.));
+    float dh = abs(fract(h.x-u_pts[i].x+.5)-.5);
+    float w = (1.-smoothstep(u_pts[i].y*.5, u_pts[i].y, dh)) * smoothstep(.04,.14,h.y);
+    if(w>0.){
+      h.x = fract(h.x + w*u_adj[i].x);
+      h.y = clamp(h.y*(1.+w*u_adj[i].y),0.,1.);
+      h.z = clamp(h.z + w*u_adj[i].z,0.,1.);
+      d = hsv2rgb(h);
+    }
+  }
+  return d;
+}
+
+float hl(vec2 uv){ vec3 s = toLin(texture(u_src,uv).rgb)*exp2(u_exp); return max(dot(s,LW)-.75,0.); }
+float hash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+// Skin indicator by vectorscope angle (Cb right, Cr up). The skin line is at 123 degrees; reference skins
+// (ColorChecker light and dark skin, Monk scale 6-8) sit from 122 to 142, so 113-145 reads as on the line.
+vec3 skinInd(float a){ return a < 113. ? vec3(1.,.2,.8) : a > 145. ? vec3(.2,.85,.3) : vec3(1.,.82,.1); }
+vec3 zone5(float y){ return y<.1 ? vec3(.25,.2,.6) : y<.3 ? vec3(.2,.45,.9) : y<.6 ? vec3(.55) : y<.85 ? vec3(.95,.7,.3) : vec3(1.); }
+vec3 falseColor(float y){
+  ${FC.map(([b, c]) => `if(y<${b.toFixed(3)}) return ${c === 'g' ? 'vec3(.2+.6*y)' : `vec3(${c.map(v => v.toFixed(3)).join(',')})`};`).join('\n  ')}
+  return vec3(1.);
+}
+
+void main(){
+  vec3 src = texture(u_src, v_uv).rgb;
+  vec3 d = grade(src);
+  if(u_spatial==1){
+    if(u_hal>0.){
+      float g=0.; vec2 asp=vec2(u_res.y/u_res.x,1.);
+      for(int i=0;i<12;i++){ float a=float(i)*.5236; vec2 dir=vec2(cos(a),sin(a))*asp;
+        g += hl(v_uv+dir*.008) + hl(v_uv+dir*.02); }
+      d += u_hal*(g/24.)*vec3(1.,.32,.12)*2.;
+    }
+    if(u_bloom>0.){ // wide soft glow around highlights
+      float b=0.; vec2 asp=vec2(u_res.y/u_res.x,1.);
+      for(int i=0;i<12;i++){ float a=float(i)*.5236+.26; vec2 dir=vec2(cos(a),sin(a))*asp;
+        b += hl(v_uv+dir*.025) + hl(v_uv+dir*.06) + hl(v_uv+dir*.11); }
+      d += u_bloom*(b/36.)*vec3(1.,.96,.9)*2.5;
+    }
+    if(u_vig>0.){ vec2 q=(v_uv-.5)*vec2(u_res.x/u_res.y,1.); d *= mix(1., smoothstep(1.1,.25,length(q)), u_vig); }
+    if(u_grain>0.){ vec2 fc=gl_FragCoord.xy+u_seed; float n=hash(fc)+hash(fc+17.3)-1.; float y=dot(d,LW);
+      d += u_grain*.09*n*(4.*y*(1.-y)+.15); }
+  }
+  d = clamp(d,0.,1.);
+  if(u_guide==1) d = falseColor(dot(d,LW));
+  // skin indicator: warm hues within 60 degrees of the skin line, coloured by how far off the line they are
+  else if(u_guide==2){ float y=dot(d,LW); vec2 c=vec2(-.1146*d.r-.3854*d.g+.5*d.b, .5*d.r-.4542*d.g-.0458*d.b);
+    float a=degrees(atan(c.y, c.x)); bool sk = length(c) > .02 && y > .08 && abs(a-123.) < 60.;
+    d = sk ? skinInd(a)*(.3+.8*y) : d*.55; }
+  else if(u_guide==3) d = zone5(dot(d,LW));
+  else if(u_guide==4){ vec3 h=rgb2hsv(d); if(abs(fract(h.x-u_iso.x+.5)-.5) > u_iso.y || h.y < .08) d = vec3(dot(d,LW)*.3); }
+  else if(u_guide==5){ float m = clamp(hl(v_uv)*4., 0., 1.); d = mix(vec3(dot(d,LW)*.25), vec3(1.,.55,.25), m); }
+  else if(u_dither>0.){ vec2 fc=gl_FragCoord.xy+u_seed; d += (hash(fc+3.1)-hash(fc+9.7))/255.; } // 1 LSB triangular dither against banding
+  if(v_uv.x < u_split) d = src;
+  if(u_split>0. && u_split<1. && abs(v_uv.x-u_split)*u_res.x < 1.) d = vec3(1.);
+  o = vec4(d,1.);
+}`;
+
+function compile(type, src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+const pLoc = gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(pLoc); gl.vertexAttribPointer(pLoc,2,gl.FLOAT,false,0,0);
+const locs = {}; const L = n => n in locs ? locs[n] : (locs[n] = gl.getUniformLocation(prog, n));
+
+/* ---------- textures ---------- */
+function tex2D(filter){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE); return t; }
+const srcTex = tex2D(gl.LINEAR);
+function uploadSource(el){ gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+function floatTex(w,h,data){ const t=tex2D(gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,data); return t; }
+function target(tex){ const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0); return fb; }
+
+const lutTex = gl.createTexture(); let lutN = 2, lutLoaded = false;
+function uploadLUT(N, rgb){ gl.bindTexture(gl.TEXTURE_3D, lutTex);
+  for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D,p,gl.LINEAR);
+  for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,p,gl.CLAMP_TO_EDGE);
+  gl.texImage3D(gl.TEXTURE_3D,0,gl.RGB16F,N,N,N,0,gl.RGB,gl.FLOAT,rgb); lutN = N; }
+const ID_LUT = {N:2, vals:new Float32Array([0,0,0, 1,0,0, 0,1,0, 1,1,0, 0,0,1, 1,0,1, 0,1,1, 1,1,1])};
+let userLut = ID_LUT; // last loaded .cube, so the self-test can put it back
+uploadLUT(ID_LUT.N, ID_LUT.vals);
+
+const CT = 4096, curveTex = tex2D(gl.NEAREST); let curvesOn = 0, hueOn = 0;
+function bakeCurves(){
+  const data = new Float32Array(CT*8);
+  CK.forEach((k, row) => { const f = splineFor(k); for(let i=0; i<CT; i++) data[row*CT+i] = f(i/(CT-1)); });
+  gl.bindTexture(gl.TEXTURE_2D, curveTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,CT,8,0,gl.RED,gl.FLOAT,data);
+  curvesOn = ['Y','R','G','B'].some(k => !isDefCurve(k)) ? 1 : 0;
+  hueOn = ['HH','HS','LS'].some(k => !isDefCurve(k)) ? 1 : 0;
+  dirty = true; updateTabs();
+}
+
+/* ---------- render ---------- */
+// Controls of each page; a page switched off renders with these at their defaults.
+const PAGE_KEYS = {convert:['input','tone'], exposure:['exp','shExp','midExp','hiExp'], skin:['temp','tint'], colour:['contrast','pivot','sat','satS','satM','satH','liftX','liftY','liftM','gamX','gamY','gamM','gainX','gainY','gainM','offX','offY','offM'], look:['look','density'], fx:['grain','hal','vig','bloom']};
+function effective(){
+  const e = {...S}, off = S.off || {};
+  for(const [p, ks] of Object.entries(PAGE_KEYS)) if(off[p]) for(const k of ks) e[k] = DEF[k];
+  return e;
+}
+// Colour wheels. Ball (x right, y up) maps to RGB like the vectorscope (x = Cb, y = Cr), so the ball moves
+// toward the colour it adds; each wheel's ball reaches 'ball' at the rim and its master adds to all channels.
+const WHEELS = [['lift','Lift',.25,-.5,.5], ['gam','Gamma',.25,-1,1], ['gain','Gain',.25,-1,1], ['off','Offset',.1,-.5,.5]];
+const chroma = (x, y) => [1.5748*y, -.1873*x - .4681*y, 1.8556*x];
+function wheelRGB(E, id){
+  const w = WHEELS.find(v => v[0] === id), c = chroma(E[id+'X'], E[id+'Y']);
+  return c.map(v => E[id+'M'] + w[2]*v);
+}
+function wheelsJS(rgb, E){ // the shader's primaries in JS, for the self-test
+  const L = wheelRGB(E,'lift'), G = wheelRGB(E,'gam'), K = wheelRGB(E,'gain'), O = wheelRGB(E,'off');
+  return rgb.map((v, i) => { v += O[i]; v = v + L[i]*(1-v); return Math.pow(Math.max(v*(1+K[i]), 0), Math.exp(-G[i])); });
+}
+function renderTo(fb, w, h, tex, o = {}){
+  const E = effective(), off = S.off || {};
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0,0,w,h); gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(L('u_src'),0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, lutTex); gl.uniform1i(L('u_lut'),1);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, curveTex); gl.uniform1i(L('u_curves'),2);
+  const pr = PROFILES[E.input] || PROFILES[0];
+  gl.uniform1i(L('u_input'), pr[1]); gl.uniform1i(L('u_legal'), o.data ? 0 : E.legal); gl.uniformMatrix3fv(L('u_gamut'), false, pr[3]);
+  gl.uniform1i(L('u_look'), Math.max(0, E.look));
+  for(const k of ['exp','shExp','midExp','hiExp','temp','tint','tone','contrast','pivot','sat','satS','satM','satH','density','grain','hal','vig','bloom','lutSat','lutCon','lutLuma','lutColor']) gl.uniform1f(L('u_'+k), E[k]);
+  const ip = pts[pts.length-1]; gl.uniform2f(L('u_iso'), ip ? ip.h : 0, ip ? Math.max(ip.w, .04) : -1);
+  gl.uniform1f(L('u_lookAmt'), E.look < 0 ? 0 : E.lookAmt);
+  gl.uniform3fv(L('u_lift'), wheelRGB(E,'lift')); gl.uniform3fv(L('u_gamma'), wheelRGB(E,'gam'));
+  gl.uniform3fv(L('u_gain'), wheelRGB(E,'gain')); gl.uniform3fv(L('u_offset'), wheelRGB(E,'off'));
+  gl.uniform1f(L('u_lutMix'), lutLoaded && !off.look ? E.lutMix : 0); gl.uniform1f(L('u_lutN'), lutN);
+  gl.uniform1i(L('u_curvesOn'), o.noCurves || off.exposure ? 0 : curvesOn); gl.uniform1i(L('u_hueOn'), o.noCurves || off.skin ? 0 : hueOn);
+  const P = new Float32Array(12), A = new Float32Array(12);
+  pts.forEach((p,i) => { P.set([p.h, p.w, 0], i*3); A.set([p.dh, p.ds, p.dv], i*3); });
+  gl.uniform3fv(L('u_pts'), P); gl.uniform3fv(L('u_adj'), A);
+  gl.uniform1i(L('u_npts'), o.noSec || off.skin ? 0 : pts.length);
+  gl.uniform1i(L('u_spatial'), o.spatial ? 1 : 0); gl.uniform1i(L('u_guide'), o.guide || 0);
+  gl.uniform1f(L('u_split'), o.split || 0); gl.uniform1f(L('u_seed'), o.seed || 0); gl.uniform1f(L('u_dither'), o.dither ? 1 : 0);
+  gl.uniform2f(L('u_res'), w, h);
+  gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// Scope buffer: the graded frame (no effects, no overlay) at reduced size, read back in float.
+const scopeTex = tex2D(gl.NEAREST); let scopeFB = null, SW = 480, SH = 270, scopeBuf = new Float32Array(0);
+function sizeScope(w,h){ SW = 480; SH = Math.max(1, Math.round(480*h/w));
+  gl.bindTexture(gl.TEXTURE_2D, scopeTex);
+  if(hasFloatRT) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,SW,SH,0,gl.RGBA,gl.FLOAT,null);
+  else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,SW,SH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  scopeFB = scopeFB || target(scopeTex); scopeBuf = new Float32Array(SW*SH*4); }
+function readScope(x = 0, y = 0, w = SW, h = SH){
+  if(hasFloatRT){ const b = new Float32Array(w*h*4); gl.readPixels(x,y,w,h,gl.RGBA,gl.FLOAT,b); return b; }
+  const b = new Uint8Array(w*h*4); gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,b); return Float32Array.from(b, v => v/255);
+}
+
+/* ---------- GPU scopes ----------
+   Every pixel of a hi-res copy of the graded frame becomes one point, added up in float at the scope's own
+   device-pixel size, then mapped to brightness. Each point samples at a random sub-pixel spot (fixed per
+   frame), so 8-bit sources fill in between their levels instead of showing as combs, stripes or dotted traces. */
+const fBlend = !!gl.getExtension('EXT_float_blend'), GS = hasFloatRT, ACC = fBlend ? gl.RGBA32F : gl.RGBA16F;
+function mkProg(vs, fs){ const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, pLoc, 'p'); gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+// modes: 0 luma waveform, 1 RGB parade, 2 vectorscope, 3 histogram (parade and histogram: one instance per channel)
+const ptProg = mkProg(`#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D u_img; uniform ivec2 u_size; uniform int u_mode, u_nch, u_k; uniform vec2 u_dst;
+out vec3 v_c;
+uint hash(uint x){ x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+void main(){
+  int ch = gl_InstanceID % u_nch; // further instances are extra samples per pixel, each at its own spot
+  uint h1 = hash(uint(gl_VertexID) ^ hash(uint(gl_InstanceID / u_nch) + 0x9e3779b9u)), h2 = hash(h1);
+  vec2 uv = (vec2(gl_VertexID % u_size.x, gl_VertexID / u_size.x) + vec2(h1 & 65535u, h2 & 65535u)/65536.)/vec2(u_size);
+  vec3 c = clamp(texture(u_img, uv).rgb, 0., 1.);
+  vec3 one = vec3(ch == 0, ch == 1, ch == 2); vec2 q; v_c = vec3(1.);
+  if(u_mode == 0) q = vec2(uv.x, dot(c, vec3(.2126,.7152,.0722)));
+  else if(u_mode == 1){ q = vec2((float(ch) + uv.x)/3., c[ch]); v_c = one; }
+  else if(u_mode == 2){ q = .5 + .9*vec2(-.1146*c.r-.3854*c.g+.5*c.b, .5*c.r-.4542*c.g-.0458*c.b); v_c = c; }
+  else { q = vec2(c[ch], .5); v_c = one; }
+  // K stacked copies of the target, one picked at random: many points on one pixel (grey on the vectorscope
+  // centre, every histogram bin) otherwise queue on the same blend and stall the GPU. q lands on pixel centres.
+  vec2 px = q*(u_dst-1.) + .5; px.y += float(int(h2 >> 16) % u_k)*u_dst.y;
+  gl_Position = vec4(px/vec2(u_dst.x, u_dst.y*float(u_k))*2.-1., 0., 1.); gl_PointSize = 1.;
+}`, `#version 300 es
+precision highp float; in vec3 v_c; out vec4 o; void main(){ o = vec4(v_c, 1.); }`);
+const tmProg = mkProg(`#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`, `#version 300 es
+precision highp float; uniform highp sampler2D u_acc; uniform int u_mode, u_k; uniform float u_gain; out vec4 o;
+void main(){
+  int h = textureSize(u_acc, 0).y/u_k; ivec2 q = ivec2(gl_FragCoord.xy); q.y = h - 1 - q.y; // top row first, as ImageData wants
+  vec4 a = vec4(0.); for(int i=0; i<u_k; i++) a += texelFetch(u_acc, q + ivec2(0, i*h), 0); vec3 c;
+  if(u_mode == 0) c = (1.-exp(-a.a*u_gain))*vec3(.84,.92,.80);
+  else if(u_mode == 1){ vec3 f = 1.-exp(-a.rgb*u_gain); c = vec3(f.r + .16*(f.g+f.b), .9*f.g + .16*f.r + .23*f.b, f.b + .16*(f.r+f.g)); }
+  else { vec3 m = a.rgb/max(a.a, 1e-6); m /= max(max(m.r, max(m.g, m.b)), .3); c = a.a > 0. ? m*(.3 + .7*(1.-exp(-a.a*u_gain))) : vec3(0.); }
+  o = vec4(clamp(c, 0., 1.), 1.);
+}`);
+const PL = (pr, n) => gl.getUniformLocation(pr, n), ptVao = gl.createVertexArray(), scopeT = {};
+function scopeTarget(key, w, h, fmt, filter = gl.NEAREST){
+  let t = scopeT[key];
+  if(!t || t.w !== w || t.h !== h){
+    if(t){ gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+    const tex = tex2D(filter);
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, gl.RGBA, fmt === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.FLOAT, null);
+    t = scopeT[key] = {tex, fb: target(tex), w, h};
+  }
+  return t;
+}
+// Graded frame for the scopes, about one sample per waveform column (RGBA16F, so it filters).
+function scopeSource(cols){
+  const w = clamp(cols, 256, 2048), h = Math.max(1, Math.round(w*SH/SW)), t = scopeTarget('src', w, h, gl.RGBA16F, gl.LINEAR);
+  renderTo(t.fb, w, h, srcTex, {}); return t;
+}
+function gpuScope(src, mode, W, H, k, spp){ // spp: samples per source pixel
+  const K = [4, 4, 32, 64][mode], acc = scopeTarget('acc'+mode, W, H*K, ACC);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, acc.fb); gl.viewport(0,0,W,H); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(ptProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
+  gl.uniform1i(PL(ptProg,'u_img'), 0); gl.uniform2i(PL(ptProg,'u_size'), src.w, src.h); gl.uniform1i(PL(ptProg,'u_mode'), mode);
+  const nch = mode === 1 || mode === 3 ? 3 : 1; gl.uniform1i(PL(ptProg,'u_nch'), nch);
+  gl.uniform1i(PL(ptProg,'u_k'), K); gl.uniform2f(PL(ptProg,'u_dst'), W, H); gl.viewport(0,0,W,H*K);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(ptVao);
+  gl.drawArraysInstanced(gl.POINTS, 0, src.w*src.h, nch*spp);
+  gl.disable(gl.BLEND); gl.bindVertexArray(vao);
+  let out;
+  if(mode === 3){ const b = new Float32Array(W*K*4); gl.readPixels(0,0,W,K,gl.RGBA,gl.FLOAT,b);
+    out = new Float32Array(W*4); for(let i=0; i<b.length; i++) out[i % (W*4)] += b[i]; }
+  else {
+    const t = scopeTarget('out'+mode, W, H, gl.RGBA8);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.useProgram(tmProg); gl.bindTexture(gl.TEXTURE_2D, acc.tex);
+    gl.uniform1i(PL(tmProg,'u_acc'), 0); gl.uniform1i(PL(tmProg,'u_mode'), mode); gl.uniform1i(PL(tmProg,'u_k'), K); gl.viewport(0,0,W,H); gl.uniform1f(PL(tmProg,'u_gain'), k*W*H/(src.w*src.h*spp));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    out = new ImageData(W, H); gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(out.data.buffer));
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); return out;
+}
+
+let video = null, seed = 0;
+function draw(){
+  if(video && !video.paused) seed = Math.random()*1000;
+  const split = S.cmp === 2 ? 1 : S.cmp === 1 ? S.split : 0;
+  renderTo(null, cv.width, cv.height, srcTex, {spatial:!(fxLite && video && !video.paused), guide:S.guide, split, seed, dither:true});
+  renderTo(scopeFB, SW, SH, srcTex, {});
+  scopeBuf = readScope();
+  drawScopes(); drawCurves(); drawGuideBar();
+}
+// Value of one image pixel at a pointer event, rendered with the given options.
+function pixelAt(e, opts){
+  const r = cv.getBoundingClientRect(), u = (e.clientX-r.left)/r.width, v = 1-(e.clientY-r.top)/r.height;
+  renderTo(scopeFB, SW, SH, srcTex, opts);
+  const px = readScope(clamp(Math.floor(u*SW),0,SW-1), clamp(Math.floor(v*SH),0,SH-1), 1, 1);
+  dirty = true; return [px[0], px[1], px[2]];
+}
+
+/* ---------- scopes ---------- */
+const wfc = $('#wf'), vsc = $('#vs'), wf = wfc.getContext('2d'), vs = vsc.getContext('2d'), wfOff = document.createElement('canvas');
+const SKIN = [0.85, 0.62, 0.52]; // reference skin colour for the vectorscope line
+const MID_GREY = Math.pow(0.18, 1/2.4); // 18% grey after the display encode used here
+const cbcr = (r,g,b) => [-.1146*r-.3854*g+.5*b, .5*r-.4542*g-.0458*b];
+let HIST = null;
+function sizeCanvas(c){ const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const W = Math.max(1, Math.round(r.width*d)), H = Math.max(1, Math.round(r.height*d));
+  if(c.width !== W || c.height !== H){ c.width = W; c.height = H; } return d; }
+function rgb2hsv(r,g,b){ const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; let h=0;
+  if(d>0){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h/=6; if(h<0) h+=1; }
+  return [h, mx ? d/mx : 0, mx]; }
+function drawScopes(){
+  const px = scopeBuf, w = SW, h = SH; if(px.length !== w*h*4) return;
+  const dW = sizeCanvas(wfc), WC = wfc.width, H = wfc.height, parade = S.wf === 'parade';
+  // Accumulate at no more columns than the source has, then scale up: no empty columns, no moiré.
+  const W = Math.min(WC, parade ? 3*w : w);
+  const HR = Math.min(H, 192); // fewer rows than 8-bit levels, then scaled up: no comb of empty rows
+  const ar = new Float32Array(W*HR), ag = new Float32Array(W*HR), ab = new Float32Array(W*HR);
+  const dV = sizeCanvas(vsc), V = vsc.width, vacc = new Float32Array(V*V), vcol = new Float32Array(V*V*3);
+  const hr = new Float32Array(256), hg = new Float32Array(256), hb = new Float32Array(256), hy = new Float32Array(256), hh = new Float32Array(256);
+  const third = Math.floor(W/3), vr = V*.45/.5; let skN = 0, skH = 0;
+  for(let y=0; y<h; y++) for(let x=0; x<w; x++){
+    const i = (y*w+x)*4, r = clamp(px[i],0,1), g = clamp(px[i+1],0,1), b = clamp(px[i+2],0,1);
+    const Y = .2126*r+.7152*g+.0722*b;
+    hr[Math.round(r*255)]++; hg[Math.round(g*255)]++; hb[Math.round(b*255)]++; hy[Math.round(Y*255)]++;
+    const [hu, sa, va] = rgb2hsv(r,g,b); hh[Math.round(hu*255)] += sa;
+    if(hu>.015 && hu<.12 && sa>.12 && sa<.75 && va>.15){ skN++; skH += hu; }
+    if(GS) continue;
+    // split each sample between the two nearest rows, so smooth gradients don't alias into stripes
+    const put = (a, v, c) => { const f = (1-v)*(HR-1), r0 = Math.floor(f), t = f-r0; a[r0*W+c] += 1-t; if(t) a[(r0+1)*W+c] += t; };
+    if(parade){ const c = Math.floor(x/w*third); put(ar, r, c); put(ag, g, third+c); put(ab, b, 2*third+c); }
+    else { const c = Math.floor(x/w*W); put(ar, Y, c); put(ag, Y, c); put(ab, Y, c); }
+    const [cb, cr] = cbcr(r,g,b), vx = Math.round(V/2 + cb*vr), vy = Math.round(V/2 - cr*vr);
+    if(vx>=0 && vx<V && vy>=0 && vy<V){ const k = vy*V+vx; vacc[k]++; vcol[k*3]+=r; vcol[k*3+1]+=g; vcol[k*3+2]+=b; }
+  }
+  HIST = {Y:hy, R:hr, G:hg, B:hb, H:hh, skin: skN/(w*h) > .005 ? skH/skN : -1};
+  const src = GS ? scopeSource(WC) : null;
+  if(GS) wf.putImageData(gpuScope(src, parade ? 1 : 0, WC, H, parade ? 2.1 : .7, 8), 0, 0);
+  else {
+  // waveform: density mapped with 1-exp so faint traces stay visible
+  for(const a of [ar, ag, ab]){ // 1-2-1 vertical blur: 8-bit sources otherwise show as fine hatching
+    const t = a.slice(); for(let y=1; y<HR-1; y++) for(let x=0; x<W; x++){ const k = y*W+x; a[k] = (t[k-W] + 2*t[k] + t[k+W])/4; } }
+  const gain = (W*HR)/(w*h) * (parade ? 3 : 1) * .7, im = new ImageData(W,HR), D = im.data;
+  for(let k=0; k<W*HR; k++){
+    const fr = 1-Math.exp(-ar[k]*gain), fg = 1-Math.exp(-ag[k]*gain), fb = 1-Math.exp(-ab[k]*gain);
+    if(parade){ D[k*4] = fr*255 + fg*40 + fb*40; D[k*4+1] = fg*230 + fr*40 + fb*60; D[k*4+2] = fb*255 + fr*40 + fg*40; }
+    else { D[k*4] = fr*215; D[k*4+1] = fg*235; D[k*4+2] = fb*205; }
+    D[k*4+3] = 255;
+  }
+  wfOff.width = W; wfOff.height = HR; wfOff.getContext('2d').putImageData(im,0,0);
+  wf.setTransform(1,0,0,1,0,0); wf.imageSmoothingEnabled = true; wf.drawImage(wfOff, 0, 0, WC, H);
+  }
+  wf.setTransform(dW,0,0,dW,0,0);
+  const ww = WC/dW, wh = H/dW;
+  wf.font = '10px ui-monospace, SF Mono, Menlo, monospace'; wf.textBaseline = 'middle';
+  for(const t of [0,128,256,384,512,640,768,896,1023].map(v => v/1023)){
+    const yy = Math.round((1-t)*(wh-1)) + .5;
+    wf.strokeStyle = 'rgba(237,237,237,.07)'; wf.beginPath(); wf.moveTo(0,yy); wf.lineTo(ww,yy); wf.stroke();
+    if(Math.round(t*1023) % 256 && t < 1) continue;
+    const lab = String(Math.round(t*1023)), ly = clamp(yy-7, 7, wh-7), lw = wf.measureText(lab).width + 6;
+    wf.fillStyle = 'rgba(11,11,12,.75)'; wf.fillRect(2, ly-6, lw, 12);
+    wf.fillStyle = 'rgba(237,237,237,.5)'; wf.fillText(lab, 5, ly);
+  }
+  const gy = Math.round((1-MID_GREY)*(wh-1)) + .5;
+  wf.strokeStyle = 'rgba(224,164,70,.45)'; wf.setLineDash([3,4]); wf.beginPath(); wf.moveTo(0,gy); wf.lineTo(ww,gy); wf.stroke(); wf.setLineDash([]);
+  wf.fillStyle = 'rgba(224,164,70,.8)'; wf.textAlign = 'right'; wf.fillText('18%', ww-4, gy-7); wf.textAlign = 'left';
+  if(parade){ wf.strokeStyle = 'rgba(237,237,237,.08)'; for(const c of [third, 2*third]){ const xx = Math.round(c/W*ww)+.5; wf.beginPath(); wf.moveTo(xx,0); wf.lineTo(xx,wh); wf.stroke(); } }
+  wf.setTransform(1,0,0,1,0,0);
+  // vectorscope
+  if(GS) vs.putImageData(gpuScope(src, 2, V, V, .25, 4), 0, 0);
+  else { const vim = vs.createImageData(V,V);
+  for(let k=0; k<V*V; k++){
+    vim.data[k*4+3] = 255; if(!vacc[k]) continue;
+    const n = vacc[k], br = Math.min(1, .3 + n*(V*V)/(w*h)*.6);
+    vim.data[k*4] = vcol[k*3]/n*255*br; vim.data[k*4+1] = vcol[k*3+1]/n*255*br; vim.data[k*4+2] = vcol[k*3+2]/n*255*br;
+  }
+  vs.putImageData(vim,0,0); }
+  vs.setTransform(dV,0,0,dV,0,0);
+  const vv = V/dV, c0 = vv/2, rr = vr/dV;
+  vs.strokeStyle = 'rgba(237,237,237,.08)'; vs.beginPath(); vs.arc(c0,c0,vv*.45,0,Math.PI*2); vs.moveTo(4,c0); vs.lineTo(vv-4,c0); vs.moveTo(c0,4); vs.lineTo(c0,vv-4); vs.stroke();
+  vs.strokeStyle = 'rgba(237,237,237,.3)'; vs.fillStyle = 'rgba(237,237,237,.45)'; vs.font = '9px ui-monospace, SF Mono, Menlo, monospace'; vs.textAlign = 'center'; vs.textBaseline = 'middle';
+  for(const [lab, col] of [['R',[.75,0,0]],['Y',[.75,.75,0]],['G',[0,.75,0]],['C',[0,.75,.75]],['B',[0,0,.75]],['M',[.75,0,.75]]]){
+    const [cb, cr] = cbcr(...col), x = c0 + cb*rr, y = c0 - cr*rr;
+    vs.strokeRect(x-3, y-3, 6, 6);
+    const len = Math.hypot(cb, cr); vs.fillText(lab, x + cb/len*10, y - cr/len*10);
+  }
+  const [scb, scr] = cbcr(...SKIN), sl = Math.hypot(scb, scr);
+  vs.strokeStyle = 'rgba(224,164,70,.55)'; vs.beginPath(); vs.moveTo(c0,c0); vs.lineTo(c0 + scb/sl*vv*.47, c0 - scr/sl*vv*.47); vs.stroke();
+  vs.setTransform(1,0,0,1,0,0);
+  // histogram: R, G, B added like light, so overlaps read as their mix; sqrt scale keeps flat patches from dwarfing the rest
+  const hc = $('#hist'), dHi = sizeCanvas(hc), hx = hc.getContext('2d'), hW = hc.width/dHi, hH = hc.height/dHi;
+  hx.setTransform(dHi,0,0,dHi,0,0); hx.globalCompositeOperation = 'source-over'; hx.fillStyle = '#0b0b0c'; hx.fillRect(0,0,hW,hH);
+  hx.strokeStyle = 'rgba(237,237,237,.07)'; hx.beginPath(); for(const t of [.25,.5,.75]){ hx.moveTo(Math.round(t*hW)+.5, 0); hx.lineTo(Math.round(t*hW)+.5, hH); } hx.stroke();
+  // one bin per device pixel from the GPU (fallback: 256 bins), lightly smoothed; filled area plus a crisp edge
+  let bins = [hr, hg, hb];
+  if(GS){ const n = hc.width, b = gpuScope(src, 3, n, 1, 0, 2);
+    bins = [0,1,2].map(c => { const a = Float32Array.from({length:n}, (_, i) => b[i*4+c]);
+      // three box passes ~ a gaussian of 1/160 of the range: patches read as soft peaks, not one-pixel spikes
+      const R = Math.max(1, Math.round(n/160));
+      for(let r=0; r<3; r++){ const t = a.slice(); let acc = 0; for(let i=-R; i<=R; i++) acc += t[clamp(i,0,n-1)];
+        for(let i=0; i<n; i++){ a[i] = acc/(2*R+1); acc += t[Math.min(n-1, i+R+1)] - t[Math.max(0, i-R)]; } }
+      return a; }); }
+  const nb = bins[0].length; let hm = 1; for(const a of bins) for(let i=2; i<nb-2; i++) hm = Math.max(hm, a[i]);
+  const hy0 = v => hH - Math.sqrt(Math.min(1, v/hm))*(hH-6);
+  hx.globalCompositeOperation = 'lighter'; hx.lineWidth = 1; hx.lineJoin = 'round';
+  for(const [a, c] of [[bins[0],'229,72,77'], [bins[1],'76,195,138'], [bins[2],'76,141,255']]){
+    hx.beginPath(); hx.moveTo(0, hH);
+    for(let i=0; i<nb; i++) hx.lineTo(i/(nb-1)*hW, hy0(a[i]));
+    hx.lineTo(hW, hH); hx.closePath(); hx.fillStyle = `rgba(${c},.38)`; hx.fill();
+    hx.beginPath(); for(let i=0; i<nb; i++) hx.lineTo(i/(nb-1)*hW, hy0(a[i])); hx.strokeStyle = `rgba(${c},.95)`; hx.stroke();
+  }
+  hx.globalCompositeOperation = 'source-over'; hx.setTransform(1,0,0,1,0,0);
+}
+
+/* ---------- curve editor ---------- */
+const cc = $('#cc'), cx = cc.getContext('2d');
+const CCOL = {Y:'#ededed', R:'#e5484d', G:'#4cc38a', B:'#4c8dff', HH:'#ededed', HS:'#ededed', LS:'#ededed'};
+const PAD = 16;
+let ck = 'Y', sel = -1, cdrag = null, chover = null;
+function cgeom(){ const r = cc.getBoundingClientRect(); return {r, w:r.width, h:r.height, iw:r.width-2*PAD, ih:r.height-2*PAD}; }
+const toPx = (x,y,g) => [PAD + x*g.iw, g.h-PAD - y*g.ih];
+const fromPx = (px,py,g) => [(px-PAD)/g.iw, (g.h-PAD-py)/g.ih];
+function fmtCurve(k, x, y){
+  if(k === 'HH') { const s = (y-.5)*180; return `${Math.round(x*360)}°  →  ${s>=0?'+':''}${s.toFixed(1)}°`; }
+  if(k === 'HS') return `${Math.round(x*360)}°  →  ×${(2*y).toFixed(3)}`;
+  if(k === 'LS') return `luma ${x.toFixed(3)}  →  ×${(2*y).toFixed(3)}`;
+  return `${x.toFixed(4)}  →  ${y.toFixed(4)}`;
+}
+function drawCurves(){
+  const d = sizeCanvas(cc), g = cgeom(); cx.setTransform(d,0,0,d,0,0);
+  cx.fillStyle = '#121214'; cx.fillRect(0,0,g.w,g.h);
+  cx.fillStyle = '#0c0c0d'; cx.fillRect(PAD, PAD, g.iw, g.ih);
+  const tone = !(ck in {HH:1,HS:1,LS:1});
+  // histogram of the graded frame behind the curve
+  if(HIST && !(ck in {HH:1,HS:1})){
+    const hist = ck in {HH:1,HS:1} ? HIST.H : ck === 'LS' ? HIST.Y : HIST[ck];
+    // smoothed (8-bit sources leave a comb) and square-root scaled, so one flat patch does not flatten the rest
+    const h = Float32Array.from(hist); for(let r=0; r<3; r++){ const t = h.slice(); for(let i=1; i<255; i++) h[i] = (t[i-1] + 2*t[i] + t[i+1])/4; }
+    let mx = 1; for(let i=2; i<254; i++) mx = Math.max(mx, h[i]);
+    const hy = i => g.h-PAD - Math.sqrt(Math.min(1, h[i]/mx))*g.ih*.8, col = ck in {R:1,G:1,B:1} ? CCOL[ck] : '#ededed';
+    cx.beginPath(); cx.moveTo(PAD, g.h-PAD); for(let i=0; i<256; i++) cx.lineTo(PAD + i/255*g.iw, hy(i));
+    cx.lineTo(PAD+g.iw, g.h-PAD); cx.closePath(); cx.fillStyle = col + '1c'; cx.fill();
+    cx.beginPath(); for(let i=0; i<256; i++) cx.lineTo(PAD + i/255*g.iw, hy(i)); cx.strokeStyle = col + '45'; cx.lineWidth = 1; cx.stroke();
+  }
+  // grid: quarters and eighths
+  for(let i=1; i<8; i++){
+    cx.strokeStyle = i%2 ? 'rgba(237,237,237,.035)' : 'rgba(237,237,237,.08)';
+    const x = Math.round(PAD + i/8*g.iw)+.5, y = Math.round(PAD + i/8*g.ih)+.5;
+    cx.beginPath(); cx.moveTo(x,PAD); cx.lineTo(x,g.h-PAD); cx.moveTo(PAD,y); cx.lineTo(g.w-PAD,y); cx.stroke();
+  }
+  cx.strokeStyle = 'rgba(237,237,237,.12)'; cx.strokeRect(PAD+.5, PAD+.5, g.iw-1, g.ih-1);
+  if(tone){ // input ramp under the graph, output ramp beside it, in the channel's colour
+    const c = {Y:[237,237,237], R:[229,72,77], G:[76,195,138], B:[76,141,255]}[ck];
+    const gx = cx.createLinearGradient(PAD, 0, PAD+g.iw, 0), gy = cx.createLinearGradient(0, g.h-PAD, 0, PAD);
+    for(const gr of [gx, gy]){ gr.addColorStop(0, '#000'); gr.addColorStop(1, `rgb(${c})`); }
+    cx.fillStyle = gx; cx.fillRect(PAD, g.h-PAD+5, g.iw, 4); cx.fillStyle = gy; cx.fillRect(PAD-9, PAD, 4, g.ih);
+  }
+  // axis strip: hue spectrum or grey ramp
+  if(!tone){
+    for(let i=0; i<g.iw; i++){
+      cx.fillStyle = ck === 'LS' ? `hsl(0,0%,${i/g.iw*100}%)` : `hsl(${i/g.iw*360},65%,55%)`;
+      cx.fillRect(PAD+i, g.h-PAD+4, 1.5, 4);
+    }
+  }
+  if(S.guide === 1 && tone) drawExpoGuide(g);
+  if(S.guide === 2 && ck !== 'LS' && !tone) drawSkinGuide(g);
+  // reference: identity diagonal or neutral line
+  cx.strokeStyle = 'rgba(237,237,237,.1)'; cx.beginPath();
+  if(tone){ cx.moveTo(PAD, g.h-PAD); cx.lineTo(g.w-PAD, PAD); } else { cx.moveTo(PAD, Math.round(PAD+g.ih/2)+.5); cx.lineTo(g.w-PAD, Math.round(PAD+g.ih/2)+.5); }
+  cx.stroke();
+  // other modified channel curves, faint
+  if(tone) for(const k of ['Y','R','G','B']) if(k !== ck && !isDefCurve(k)) plot(k, CCOL[k] + '55', 1, g);
+  cx.lineJoin = cx.lineCap = 'round';
+  plot(ck, 'rgba(0,0,0,.55)', 4, g); plot(ck, CCOL[ck], 2, g); // dark under-stroke keeps the line clear over the histogram
+  // points: solid in the curve's colour, the selected one in the accent with a ring
+  C[ck].forEach((p, i) => {
+    const [x, y] = toPx(p[0], p[1], g), on = i === sel;
+    cx.beginPath(); cx.arc(x, y, on ? 5 : 4, 0, Math.PI*2);
+    cx.fillStyle = on ? '#e0a446' : CCOL[ck]; cx.fill();
+    cx.lineWidth = 2; cx.strokeStyle = '#0c0c0d'; cx.stroke();
+    if(on){ cx.beginPath(); cx.arc(x, y, 8, 0, Math.PI*2); cx.lineWidth = 1; cx.strokeStyle = 'rgba(224,164,70,.5)'; cx.stroke(); }
+  });
+  cx.lineWidth = 1;
+  // hover crosshair
+  if(chover && !cdrag){
+    const f = splineFor(ck), x = clamp(chover[0],0,1), [px, py] = toPx(x, f(x), g);
+    cx.strokeStyle = 'rgba(237,237,237,.18)'; cx.beginPath(); cx.moveTo(Math.round(px)+.5, PAD); cx.lineTo(Math.round(px)+.5, g.h-PAD); cx.stroke();
+    cx.fillStyle = '#ededed'; cx.beginPath(); cx.arc(px, py, 2, 0, Math.PI*2); cx.fill();
+  }
+}
+// Same bands as the falseColor() overlay in the shader (output luma, display encoded).
+const rgbCss = c => `rgb(${c.map(v => Math.round(v*255))})`;
+const ZONES = FC.map(([b, c, name], i) => [i ? FC[i-1][0] : 0, Math.min(b, 1), c === 'g' ? null : rgbCss(c), name]).filter(z => z[2] && z[3]);
+const SKIN_IDEAL = .052; // HSV hue of skin on the vectorscope skin line (ColorChecker light skin), 18.7 degrees
+function guideLabel(t, x, y, color, align = 'left'){
+  cx.font = '10px ' + getComputedStyle(document.body).fontFamily; cx.textAlign = align; cx.textBaseline = 'middle';
+  cx.fillStyle = color; cx.fillText(t, x, y);
+}
+function guideTarget(x0, y0, x1, y1){ // dashed arrow from the curve to where the point should go
+  cx.setLineDash([3,3]); cx.strokeStyle = '#e0a446'; cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke(); cx.setLineDash([]);
+  cx.beginPath(); cx.arc(x1, y1, 5, 0, Math.PI*2); cx.strokeStyle = '#e0a446'; cx.lineWidth = 1.5; cx.stroke(); cx.lineWidth = 1;
+}
+function drawExpoGuide(g){
+  for(const [a, b, c, name] of ZONES){
+    const y0 = toPx(0, b, g)[1], y1 = toPx(0, a, g)[1];
+    cx.globalAlpha = .12; cx.fillStyle = c; cx.fillRect(PAD, y0, g.iw, y1-y0); cx.globalAlpha = 1;
+    cx.fillStyle = c; cx.fillRect(PAD, y0, 3, y1-y0);
+    if(y1-y0 > 10) guideLabel(name, g.w-PAD-4, (y0+y1)/2, c, 'right'); // thin bands: the clipped/crushed % says it
+  }
+  if(!HIST) return;
+  // where the graded frame sits now: luma histogram on the output axis
+  const hy = HIST.Y; let mx = 1, n = 0; for(let i=0; i<256; i++){ n += hy[i]; if(i>1 && i<254) mx = Math.max(mx, hy[i]); }
+  cx.fillStyle = 'rgba(237,237,237,.22)';
+  for(let i=0; i<256; i++){ const y = toPx(0, i/255, g)[1]; cx.fillRect(PAD+3, y-g.ih/512, Math.min(1, hy[i]/mx)*g.iw*.3, g.ih/256+.5); }
+  const med = hMedian(hy);
+  const clip = (hy[255]+hy[254]+hy[253]+hy[252]+hy[251]+hy[250])/n, crush = (hy[0]+hy[1]+hy[2]+hy[3]+hy[4]+hy[5])/n;
+  const warn = [clip > .001 && `clipped ${(clip*100).toFixed(1)}%`, crush > .001 && `crushed ${(crush*100).toFixed(1)}%`].filter(Boolean).join('  ·  ');
+  if(warn) guideLabel(warn, PAD+8, PAD+8, '#ff6b6b');
+  // median of the frame, and where the curve has to put it so it lands on 18% grey
+  const f = splineFor(ck); let bx = 0, bd = 9;
+  for(let i=0; i<=256; i++){ const x = i/256, dd = Math.abs(f(x)-med); if(dd < bd){ bd = dd; bx = x; } }
+  const [px, py] = toPx(bx, f(bx), g), ty = toPx(bx, MID_GREY, g)[1];
+  guideLabel(`now ${Math.round(med*100)}%`, px+8, py, '#ededed');
+  if(Math.abs(py-ty) > 4){ guideTarget(px, py, px, ty); guideLabel('drag here', px+8, ty, '#e0a446'); }
+}
+function hMedian(h){ let n = 0, acc = 0; for(const v of h) n += v; for(let i=0; i<h.length; i++){ acc += h[i]; if(acc >= n/2) return i/(h.length-1); } return 0; }
+/* ---------- guide bar: the overlay's scale, where the frame sits now and where it should go ---------- */
+function falseCol(y){ // falseColor() in the shader
+  const f = FC.find(z => y < z[0]); if(!f || f[1] !== 'g') return rgbCss(f ? f[1] : [1,1,1]); return rgbCss(Array(3).fill(fcGrey(y))); }
+const zoneCol = y => y < .1 ? '#40339a' : y < .3 ? '#3373e6' : y < .6 ? '#8c8c8c' : y < .85 ? '#f2b34d' : '#ffffff'; // zone5() in the shader
+function drawGuideBar(){
+  const gb = $('#gbar'), key = $('#skinKey'), on = S.guide === 1 || S.guide === 3;
+  gb.hidden = !on; key.hidden = S.guide !== 2;
+  // both sit on the picture, so they follow where the canvas is drawn
+  if(!key.hidden){ key.style.left = (cv.offsetLeft + cv.offsetWidth/2) + 'px'; key.style.top = (cv.offsetTop + cv.offsetHeight - 36) + 'px'; }
+  if(!on) return;
+  gb.style.left = cv.offsetLeft + 'px'; gb.style.top = cv.offsetTop + 'px'; gb.style.height = cv.offsetHeight + 'px';
+  const d = sizeCanvas(gb), x = gb.getContext('2d'), W = gb.width/d, H = gb.height/d, sw = 14, lo = -.08, hi = 1.08;
+  const yOf = t => H - (t-lo)/(hi-lo)*H; // the scale runs past 0 and 100 for the <0 and >100 ends
+  x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,W,H); x.fillStyle = 'rgba(11,11,12,.45)'; x.fillRect(sw,0,W-sw,H);
+  for(let y = 0; y < H; y++){ const t = lo + (H-y)/H*(hi-lo); x.fillStyle = S.guide === 3 ? zoneCol(clamp(t,0,1)) : t >= 1 ? falseCol(1) : falseCol(Math.max(t, 0)); x.fillRect(0, y, sw, 1); }
+  x.font = '10px ' + getComputedStyle(document.body).getPropertyValue('--mono'); x.textBaseline = 'middle'; x.fillStyle = '#ededed';
+  const ticks = [[-.04,'<0']]; for(let v = 0; v <= 100; v += 10) ticks.push([v/100, String(v)]); ticks.push([1.04,'>100']);
+  if(S.guide === 1){ const a = ZONES.find(z => z[3] === '18% grey')[0], b = ZONES.find(z => z[3] === 'Skin')[1]; // faces: upper grey, green, pink
+    x.fillStyle = 'rgba(224,164,70,.22)'; x.fillRect(sw, yOf(b), W-sw, yOf(a)-yOf(b)); x.fillStyle = '#e0a446'; x.fillRect(sw, yOf(b), 2, yOf(a)-yOf(b)); x.fillStyle = '#ededed'; }
+  for(const [t, lab] of ticks){ const y = Math.round(yOf(t))+.5; x.fillRect(sw, y-.5, 3, 1); x.fillText(lab, sw+5, y); }
+}
+function drawSkinGuide(g){
+  const a = toPx(.015, 0, g)[0], b = toPx(.12, 0, g)[0];
+  cx.fillStyle = 'rgba(255,140,179,.1)'; cx.fillRect(a, PAD, b-a, g.ih);
+  const ix = toPx(SKIN_IDEAL, 0, g)[0];
+  cx.strokeStyle = 'rgba(255,140,179,.8)'; cx.beginPath(); cx.moveTo(Math.round(ix)+.5, PAD); cx.lineTo(Math.round(ix)+.5, g.h-PAD); cx.stroke();
+  guideLabel('ideal skin 19°', ix+6, PAD+8, '#ff8cb3');
+  const now = HIST ? HIST.skin : -1;
+  if(now < 0){ guideLabel('no skin tones in the frame', b+8, PAD+24, '#85858b'); return; }
+  const nx = toPx(now, 0, g)[0];
+  cx.strokeStyle = 'rgba(237,237,237,.5)'; cx.beginPath(); cx.moveTo(Math.round(nx)+.5, PAD); cx.lineTo(Math.round(nx)+.5, g.h-PAD); cx.stroke();
+  guideLabel(`now ${Math.round(now*360)}°`, nx+6, PAD+24, '#ededed');
+  if(ck !== 'HH') return;
+  // Hue vs hue moves hue by (y-.5)*180 degrees, so the shift needed is 2*(ideal-now) in curve units.
+  const f = splineFor('HH'), [px, py] = toPx(now, f(now), g), ty = toPx(now, clamp(f(now) + 2*(SKIN_IDEAL-now), 0, 1), g)[1];
+  if(Math.abs(py-ty) > 4){ guideTarget(px, py, px, ty); guideLabel('drag here', px+8, ty, '#e0a446'); }
+}
+function plot(k, color, lw, g){
+  const f = splineFor(k); cx.strokeStyle = color; cx.lineWidth = lw; cx.beginPath();
+  const steps = Math.ceil(g.iw*2);
+  for(let i=0; i<=steps; i++){ const x = i/steps, [px, py] = toPx(x, f(x), g); i ? cx.lineTo(px, py) : cx.moveTo(px, py); }
+  cx.stroke(); cx.lineWidth = 1;
+}
+function updateTabs(){
+  $$('#ctabs .tab').forEach(b => { b.classList.toggle('on', b.dataset.k === ck); b.classList.toggle('mod', !isDefCurve(b.dataset.k)); });
+}
+function syncPointFields(){
+  const P = C[ck], ok = sel >= 0 && sel < P.length, end = ok && (sel === 0 || sel === P.length-1);
+  $('#cin').disabled = !ok || end; $('#cout').disabled = !ok;
+  $('#cin').value = ok ? P[sel][0].toFixed(4) : ''; $('#cout').value = ok ? P[sel][1].toFixed(4) : '';
+  $('#chover').textContent = ok ? fmtCurve(ck, P[sel][0], P[sel][1]) : '';
+}
+function movePoint(i, x, y){
+  const P = C[ck], last = P.length-1;
+  y = clamp(y, 0, 1);
+  if(i === 0 || i === last){
+    P[i][1] = y;
+    if(PERIODIC[ck]){ P[0][1] = y; P[last][1] = y; } // hue wraps: both ends are one point
+  } else {
+    P[i][0] = clamp(x, P[i-1][0] + .002, P[i+1][0] - .002);
+    P[i][1] = y;
+  }
+  bakeCurves(); syncPointFields();
+}
+function addPoint(x, y){
+  const P = C[ck];
+  if(x <= 0 || x >= 1) return -1;
+  if(P.length >= 16){ status('A curve holds up to 16 points'); return -1; }
+  const near = P.findIndex(p => Math.abs(p[0]-x) < .004);
+  if(near >= 0) return near;
+  P.push([x, clamp(y,0,1)]); P.sort((a,b) => a[0]-b[0]);
+  return P.findIndex(p => p[0] === x);
+}
+function removePoint(i){
+  const P = C[ck]; if(i <= 0 || i >= P.length-1) return;
+  P.splice(i, 1); sel = -1; bakeCurves(); syncPointFields(); commit();
+}
+cc.addEventListener('pointerdown', e => {
+  cc.focus();
+  const g = cgeom(), px = e.clientX-g.r.left, py = e.clientY-g.r.top, P = C[ck];
+  let hit = -1, best = 9;
+  P.forEach((p,i) => { const [x,y] = toPx(p[0],p[1],g), dd = Math.hypot(x-px, y-py); if(dd < best){ best = dd; hit = i; } });
+  const old = hit >= 0; // a click on an existing point (no drag) removes it
+  if(hit < 0){ const [x, y] = fromPx(px, py, g); hit = addPoint(x, y); if(hit < 0) return; bakeCurves(); }
+  sel = hit; cdrag = {i:hit, last:[px,py], pos:[...C[ck][hit]], down:[px,py], old, moved:false};
+  cc.setPointerCapture(e.pointerId); syncPointFields(); drawCurves();
+});
+cc.addEventListener('pointermove', e => {
+  const g = cgeom(), px = e.clientX-g.r.left, py = e.clientY-g.r.top;
+  if(cdrag){
+    const k = e.shiftKey ? .1 : 1; // Shift = fine control
+    if(!cdrag.moved && Math.hypot(px-cdrag.down[0], py-cdrag.down[1]) < 3) return;
+    cdrag.moved = true;
+    cdrag.pos[0] += (px-cdrag.last[0])/g.iw*k; cdrag.pos[1] -= (py-cdrag.last[1])/g.ih*k; cdrag.last = [px,py];
+    movePoint(cdrag.i, cdrag.pos[0], cdrag.pos[1]); drawCurves(); return;
+  }
+  chover = fromPx(px, py, g);
+  const x = clamp(chover[0],0,1);
+  if(sel < 0) $('#chover').textContent = fmtCurve(ck, x, splineFor(ck)(x));
+  drawCurves();
+});
+cc.addEventListener('pointerup', () => { if(!cdrag) return; const d = cdrag; cdrag = null;
+  if(d.old && !d.moved) removePoint(d.i); else commit(); drawCurves(); });
+cc.addEventListener('pointerleave', () => { chover = null; if(sel < 0) $('#chover').textContent = ''; drawCurves(); });
+cc.addEventListener('keydown', e => {
+  if(sel < 0) return;
+  const step = e.shiftKey ? .01 : .001, p = C[ck][sel];
+  const mv = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,step], ArrowDown:[0,-step]}[e.key];
+  if(mv){ e.preventDefault(); e.stopPropagation(); movePoint(sel, p[0]+mv[0], p[1]+mv[1]); drawCurves(); commitSoon(); }
+  else if(e.key === 'Backspace' || e.key === 'Delete'){ e.preventDefault(); e.stopPropagation(); removePoint(sel); }
+  else if(e.key === 'Escape'){ sel = -1; syncPointFields(); drawCurves(); }
+});
+for(const id of ['#cin','#cout']) $(id).addEventListener('change', () => {
+  if(sel < 0) return;
+  const x = parseFloat($('#cin').value), y = parseFloat($('#cout').value);
+  if(Number.isNaN(x) || Number.isNaN(y)){ syncPointFields(); return; }
+  movePoint(sel, x, y); drawCurves(); commit();
+});
+$$('#ctabs .tab').forEach(b => b.onclick = () => { ck = b.dataset.k; sel = -1; updateTabs(); syncPointFields(); drawCurves(); });
+$('#cReset').onclick = () => { C[ck] = clone(CDEF[ck]); sel = -1; bakeCurves(); syncPointFields(); commit(); };
+// Option-click on the image: add a curve point at that pixel's value (before curves).
+function curvePointFromImage(e){
+  const [r,g,b] = pixelAt(e, {noSec:true, noCurves:true}), Y = .2126*r+.7152*g+.0722*b;
+  const x = {Y, R:r, G:g, B:b, LS:Y}[ck] ?? rgb2hsv(r,g,b)[0];
+  const i = addPoint(clamp(x, .001, .999), splineFor(ck)(x));
+  if(i < 0) return;
+  sel = i; bakeCurves(); syncPointFields(); commit(); cc.focus();
+  status(`Point added at ${fmtCurve(ck, C[ck][i][0], C[ck][i][1]).split('  →')[0]}. Drag it or use the arrow keys`);
+}
+
+/* ---------- history ---------- */
+const gradeOf = s => { const o = {...s}; for(const k of VIEW_KEYS) delete o[k]; return o; };
+const snap = () => JSON.stringify({S:gradeOf(S), pts, C});
+let past = [], future = [], lastSnap = null, commitT;
+function commit(){ const s = snap(); if(s === lastSnap) return; if(lastSnap) past.push(lastSnap); if(past.length > 300) past.shift(); future = []; lastSnap = s; updUndo(); }
+function commitSoon(){ clearTimeout(commitT); commitT = setTimeout(commit, 400); }
+function restore(s){ const o = JSON.parse(s); Object.assign(S, o.S); pts.splice(0, pts.length, ...o.pts); C = o.C; lastSnap = s; sel = -1; bakeCurves(); syncAll(); updUndo(); }
+function undo(){ if(!past.length) return; future.push(lastSnap); restore(past.pop()); }
+function redo(){ if(!future.length) return; past.push(lastSnap); restore(future.pop()); }
+function updUndo(){ $('#undoBtn').disabled = !past.length; $('#redoBtn').disabled = !future.length; }
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
+
+/* ---------- sources ---------- */
+function testChart(){
+  const c = document.createElement('canvas'); c.width = 1920; c.height = 1080; const x = c.getContext('2d');
+  x.scale(1.5, 1.5);
+  x.fillStyle = '#1a1a1a'; x.fillRect(0,0,1280,720);
+  const g = x.createLinearGradient(40,0,1240,0); g.addColorStop(0,'#000'); g.addColorStop(1,'#fff'); x.fillStyle = g; x.fillRect(40,40,1200,80);
+  for(let i=0;i<11;i++){ const v = Math.round(i/10*255); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(40+i*1200/11,130,1200/11,50); }
+  ['#b8322f','#3f9a45','#2f4fb0','#d9c234','#b544a8','#36a8b8','#f2d0b8','#c99272','#7a4e36','#8fb8de','#5f7f3a','#e07a2a']
+    .forEach((col,i) => { x.fillStyle = col; x.fillRect(40+i*100,200,92,120); });
+  const hb = x.createLinearGradient(40,0,1240,0); for(let i=0;i<=36;i++) hb.addColorStop(i/36, `hsl(${i*10},70%,50%)`);
+  x.fillStyle = hb; x.fillRect(40,340,1200,60);
+  const s = x.createLinearGradient(0,420,0,680); s.addColorStop(0,'#3a6ea5'); s.addColorStop(1,'#e8b98a'); x.fillStyle = s; x.fillRect(40,420,780,260);
+  x.fillStyle = '#050505'; x.fillRect(840,420,400,260);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(1040,550,26,0,7); x.fill();
+  x.fillStyle = '#ffd9a0'; x.fillRect(900,470,8,160);
+  return c;
+}
+let srcDim = [1, 1, 1], pq = 1, fxLite = false; // source size and scale; preview quality; effects off while playing
+function sizeView(){ const [w, h, k] = srcDim; cv.width = Math.max(1, Math.round(w*k*pq)); cv.height = Math.max(1, Math.round(h*k*pq)); dirty = true; }
+function setSource(el, w, h, upload = () => uploadSource(el)){
+  srcDim = [w, h, Math.min(1, Math.min(MAXT, 8192)/Math.max(w,h))]; sizeView();
+  upload(); sizeScope(w,h); dirty = true;
+}
+function useChart(){ stopVideo(); setSource(testChart(), 1920, 1080); }
+function stopVideo(){ if(video){ video.pause(); URL.revokeObjectURL(video.src); video = null; } $('#transport').hidden = true; }
+const fmtTime = t => `${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`;
+function setPlayIcon(){ $('#playBtn use').setAttribute('href', video && !video.paused ? '#i-pause' : '#i-play'); }
+function togglePlay(){ if(!video) return; video.paused ? video.play() : video.pause(); setPlayIcon(); }
+async function openFile(f){
+  const n = f.name.toLowerCase();
+  if(n.endsWith('.cube')) return loadCube(f);
+  if(n.endsWith('.json')) return loadGrade(f);
+  stopVideo();
+  S.legal = f.type.startsWith('video/') ? 1 : 0; syncAll();
+  const url = URL.createObjectURL(f);
+  if(f.type.startsWith('video/')){
+    const v = document.createElement('video'); v.src = url; v.muted = true; v.loop = true; v.playsInline = true;
+    v.onloadeddata = () => {
+      video = v; setSource(v, v.videoWidth, v.videoHeight); v.play().then(setPlayIcon, setPlayIcon);
+      $('#transport').hidden = false; $('#scrub').max = v.duration || 1; status(f.name);
+    };
+    v.onseeked = () => { uploadSource(v); dirty = true; };
+    v.onerror = () => status('This video codec cannot be decoded here. Try H.264 or HEVC in .mp4 / .mov');
+  } else {
+    const img = new Image();
+    img.onload = () => { setSource(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); status(`${f.name}  ·  ${img.naturalWidth}×${img.naturalHeight}`); };
+    img.onerror = () => status('This image format cannot be opened. Use JPG, PNG, TIFF, HEIC or WebP');
+    img.src = url;
+  }
+}
+$('#batchFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if(fs.length) batchExport(fs); };
+let refFile = null; // reference still for shot matching, shown beside the image
+$('#matchFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  refFile = f; const im = $('#refImg'); if(im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(f); $('#matchBtn').disabled = false; syncView(); };
+$('#refBtn').onclick = () => $('#matchFile').click();
+$('#matchBtn').onclick = () => refFile && matchTo(refFile);
+$('#awbBtn').onclick = () => { fitTo([1,1,1,1], false); syncAll(); dirty = true; commit(); status('White balance set so the frame averages to neutral. Fine-tune by eye'); };
+$('#fxLite').onchange = e => { fxLite = e.target.checked; dirty = true; };
+$('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) openFile(f); };
+$('#chartBtn').onclick = useChart;
+$('#playBtn').onclick = togglePlay;
+$('#scrub').oninput = e => { if(video){ video.pause(); setPlayIcon(); video.currentTime = +e.target.value; } };
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
+addEventListener('dragleave', e => { if(!e.relatedTarget) document.body.classList.remove('dragging'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('dragging'); const f = e.dataTransfer.files[0]; if(f) openFile(f); });
+
+/* ---------- inspector controls ---------- */
+const sync = [];
+const TRACK = {exp:'linear-gradient(90deg,#222,#e8e8e8)', temp:'linear-gradient(90deg,#4c8dff,#f0c552)', tint:'linear-gradient(90deg,#4cc38a,#d16bd6)',
+  sat:'linear-gradient(90deg,#8a8a8a,#e5484d 40%,#f0c552,#4cc38a,#4c8dff)'};
+function slider(box, key, label, min, max, step, dec = 2){
+  const row = document.createElement('div'); row.className = 'row';
+  if(TRACK[key]) row.style.setProperty('--track', TRACK[key]);
+  row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><input class="num" type="number" step="${step}" aria-label="${label} value">`;
+  const [rng, num] = row.querySelectorAll('input');
+  const show = () => { rng.value = S[key]; num.value = S[key].toFixed(dec); };
+  rng.oninput = () => { S[key] = +rng.value; num.value = S[key].toFixed(dec); dirty = true; };
+  rng.onchange = commit;
+  const set = v => { S[key] = clamp(v, min, max); show(); dirty = true; };
+  row.ondblclick = e => { if(e.target !== num){ set(DEF[key]); commit(); } };
+  // one mouse-wheel notch (deltaY 100) moves 5 steps; Shift x10, Alt x0.1; trackpads scale with their delta
+  row.onwheel = e => { e.preventDefault(); const k = e.shiftKey ? 10 : e.altKey ? .1 : 1, d = e.deltaY || e.deltaX;
+    set(S[key] - d/100 * step*5 * k); commitSoon(); };
+  num.onpointerdown = e => {
+    const x0 = e.clientX, v0 = S[key]; let moved = false;
+    const mv = ev => { const dx = ev.clientX - x0; if(!moved && Math.abs(dx) < 3) return;
+      if(!moved){ moved = true; num.setPointerCapture(e.pointerId); num.blur(); }
+      set(v0 + dx * (max-min)/400 * (ev.shiftKey ? .1 : 1)); };
+    const up = () => { num.removeEventListener('pointermove', mv); num.removeEventListener('pointerup', up); if(moved) commit(); };
+    num.addEventListener('pointermove', mv); num.addEventListener('pointerup', up);
+  };
+  num.onchange = () => { const v = parseFloat(num.value); if(!Number.isNaN(v)) S[key] = clamp(v, min, max); show(); dirty = true; commit(); };
+  $(box).appendChild(row); sync.push(show); show();
+}
+function wheel(id, label, ball, mmin, mmax){
+  const box = document.createElement('div'); box.className = 'wheel';
+  box.innerHTML = `<canvas aria-label="${label} wheel"></canvas><div class="wlab"><span>${label}</span><input class="num" type="number" step="0.01" aria-label="${label} master"></div><div class="wrgb"></div>`;
+  const cv = box.querySelector('canvas'), x2 = cv.getContext('2d'), num = box.querySelector('input'), rgbEl = box.querySelector('.wrgb');
+  const K = {x:id+'X', y:id+'Y', m:id+'M'};
+  const draw = () => {
+    const d = sizeCanvas(cv), W = cv.width/d, c = W/2, R = W/2 - 8; if(R < 8) return; // hidden page: drawn when shown
+    x2.setTransform(d,0,0,d,0,0); x2.clearRect(0,0,W,W);
+    for(let a=0; a<360; a+=2){ // hue ring in vectorscope orientation
+      const t = a*Math.PI/180, col = chroma(Math.cos(t), Math.sin(t)).map(v => clamp(.5 + .32*v, 0, 1)*255|0);
+      x2.strokeStyle = `rgb(${col})`; x2.lineWidth = 4; x2.beginPath(); x2.arc(c, c, R+2, -t-.02, -t+.04); x2.stroke();
+    }
+    x2.lineWidth = 1; x2.fillStyle = '#121213'; x2.beginPath(); x2.arc(c, c, R-1, 0, Math.PI*2); x2.fill();
+    x2.strokeStyle = 'rgba(237,237,237,.12)'; x2.beginPath(); x2.moveTo(c-R+4, c); x2.lineTo(c+R-4, c); x2.moveTo(c, c-R+4); x2.lineTo(c, c+R-4); x2.stroke();
+    const px = c + S[K.x]*(R-6), py = c - S[K.y]*(R-6);
+    x2.beginPath(); x2.arc(px, py, 5, 0, Math.PI*2); x2.fillStyle = '#ededed'; x2.fill(); x2.strokeStyle = '#0b0b0c'; x2.stroke();
+    num.value = S[K.m].toFixed(2);
+    rgbEl.textContent = wheelRGB(S, id).map(v => (v >= 0 ? '+' : '') + v.toFixed(2)).join(' ');
+  };
+  const set = (k, v, lo, hi) => { S[k] = clamp(v, lo, hi); draw(); dirty = true; };
+  cv.onpointerdown = e => { // relative drag: 1.5 radii of travel moves the ball to the rim; Shift = fine
+    cv.setPointerCapture(e.pointerId); let lx = e.clientX, ly = e.clientY;
+    const R = cv.getBoundingClientRect().width/2 - 14;
+    cv.onpointermove = ev => {
+      const k = ev.shiftKey ? .1 : 1, dx = (ev.clientX-lx)/(R*1.5)*k, dy = (ly-ev.clientY)/(R*1.5)*k; lx = ev.clientX; ly = ev.clientY;
+      let x = S[K.x] + dx, y = S[K.y] + dy; const r = Math.hypot(x, y); if(r > 1){ x /= r; y /= r; }
+      S[K.x] = x; S[K.y] = y; draw(); dirty = true;
+    };
+    cv.onpointerup = () => { cv.onpointermove = null; commit(); };
+  };
+  cv.ondblclick = () => { S[K.x] = S[K.y] = S[K.m] = 0; draw(); dirty = true; commit(); };
+  box.onwheel = e => { e.preventDefault(); const k = e.shiftKey ? 10 : e.altKey ? .1 : 1; set(K.m, S[K.m] - (e.deltaY || e.deltaX)/100*.01*k, mmin, mmax); commitSoon(); };
+  num.onchange = () => { const v = parseFloat(num.value); if(!Number.isNaN(v)) set(K.m, v, mmin, mmax); commit(); };
+  num.onpointerdown = e => {
+    const x0 = e.clientX, v0 = S[K.m]; let moved = false;
+    const mv = ev => { const dx = ev.clientX - x0; if(!moved && Math.abs(dx) < 3) return;
+      if(!moved){ moved = true; num.setPointerCapture(e.pointerId); num.blur(); }
+      set(K.m, v0 + dx*(mmax-mmin)/600*(ev.shiftKey ? .1 : 1), mmin, mmax); };
+    const up = () => { num.removeEventListener('pointermove', mv); num.removeEventListener('pointerup', up); if(moved) commit(); };
+    num.addEventListener('pointermove', mv); num.addEventListener('pointerup', up);
+  };
+  $('#wheels').appendChild(box); sync.push(draw);
+  new ResizeObserver(draw).observe(cv);
+}
+for(const w of WHEELS) wheel(w[0], w[1], w[2], w[3], w[4]);
+slider('#g-exp','exp','Exposure',-4,4,.01);
+slider('#g-exp','shExp','Shadows',-2,2,.01);
+slider('#g-exp','midExp','Midtones',-2,2,.01);
+slider('#g-exp','hiExp','Highlights',-2,2,.01);
+slider('#g-wb','temp','Warmth',-1,1,.01);
+slider('#g-wb','tint','Tint',-1,1,.01);
+slider('#g-look','lookAmt','Film colour',0,1,.01);
+slider('#g-look','density','Film density',0,1,.01);
+slider('#g-conv','tone','Tone curve (ACES 2.0)',0,1,.01);
+slider('#g-film','contrast','Contrast',.5,1.5,.01);
+slider('#g-film','pivot','Pivot',.2,.8,.01);
+slider('#g-film','sat','Saturation',0,2,.01);
+slider('#g-film','satS','Shadow saturation',0,2,.01);
+slider('#g-film','satM','Midtone saturation',0,2,.01);
+slider('#g-film','satH','Highlight saturation',0,2,.01);
+slider('#g-lut','lutMix','LUT mix',0,1,.01);
+slider('#g-lut','lutLuma','LUT luma mix',0,1,.01);
+slider('#g-lut','lutColor','LUT colour mix',0,1,.01);
+slider('#g-lut','lutSat','LUT saturation',0,2,.01);
+slider('#g-lut','lutCon','LUT contrast',.5,1.5,.01);
+slider('#g-fx','grain','Grain',0,1,.01);
+slider('#g-fx','bloom','Bloom',0,1,.01);
+slider('#g-fx','hal','Halation',0,1,.01);
+slider('#g-fx','vig','Vignette',0,1,.01);
+const selects = {input:'#input', legal:'#legal', look:'#look'};
+for(const [k, sel_] of Object.entries(selects)){
+  $(sel_).onchange = e => {
+    S[k] = +e.target.value;
+    if(k === 'input') S.tone = S.input >= 1 ? 1 : 0; // log footage needs the film curve to roll off highlights
+    syncAll(); dirty = true; commit();
+  };
+}
+const SHINT = {luma:'Waveform: brightness left to right. Vectorscope: colour, orange line = skin. Histogram: R G B levels',
+  parade:'Parade: R G B side by side, level on grey means neutral. Vectorscope, histogram'};
+let page = 'convert';
+const MODE_OF = {convert:'base', exposure:'base', skin:'base', match:'match', colour:'final', look:'final', fx:'final'};
+$$('#modes button').forEach(b => b.onclick = () => showPage({base:'convert', match:'match', final:'colour'}[b.dataset.mode]));
+const PAGE_CURVE = {colour:'HS'};
+const PAGE_GUIDE = {exposure:1, skin:2}; // these steps show their overlay without a click; Z hides it
+function showPage(p){
+  page = p; S.guide = PAGE_GUIDE[p] || 0; dirty = true;
+  if(PAGE_CURVE[p]){ ck = PAGE_CURVE[p]; sel = -1; updateTabs(); syncPointFields(); dirty = true; }
+  syncView();
+}
+$$('[data-go]').forEach(b => b.onclick = () => showPage(b.dataset.go));
+$$('[data-off]').forEach(c => c.onchange = () => { S.off = {...S.off, [c.dataset.off]: !c.checked}; syncView(); dirty = true; commit(); });
+$('#noLut').onclick = () => { clearLut(); renderLib(); commit(); };
+function syncView(){
+  $$('.page').forEach(el => { el.hidden = el.dataset.p !== page; el.classList.toggle('isoff', !!(S.off || {})[el.dataset.p]); });
+  $$('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === MODE_OF[page]));
+  $$('#tools [data-go]').forEach(b => { b.hidden = b.dataset.mode !== MODE_OF[page]; b.classList.toggle('on', b.dataset.go === page); b.classList.toggle('offp', !!(S.off || {})[b.dataset.go]); });
+  $$('[data-off]').forEach(c => c.checked = !(S.off || {})[c.dataset.off]);
+  $('#legalF').hidden = S.input < 2;
+  $$('[data-ov]').forEach(b => b.classList.toggle('on', S.guide === +b.dataset.ov));
+  $('#shint').textContent = SHINT[S.wf];
+  const cb = $('#cmpBtn'); cb.querySelector('span').textContent = ['Compare','Split','Original'][S.cmp]; cb.classList.toggle('on', S.cmp > 0);
+  $('#view').classList.toggle('split', S.cmp === 1 && !picking);
+  $$('#stabs .tab').forEach(b => b.classList.toggle('on', b.dataset.w === S.wf));
+  $('#left').hidden = !!S.guide || !PAGE_CURVE[page]; // the step's curve; an overlay shows only its key on the picture
+  const sbs = page === 'match' && !!refFile; $('#refImg').hidden = !sbs; $('#view').classList.toggle('sbs', sbs);
+  drawGuideBar();
+}
+function syncAll(){ hud(); sync.forEach(f => f()); for(const [k, s] of Object.entries(selects)) $(s).value = S[k]; syncView(); renderPts(); updateTabs(); syncPointFields(); }
+$('#resetBtn').onclick = () => { const v = {}; VIEW_KEYS.forEach(k => v[k] = S[k]); Object.assign(S, DEF, v); pts.length = 0; C = clone(CDEF); sel = -1; bakeCurves(); syncAll(); dirty = true; commit(); status('Grade reset. ⌘Z brings it back'); };
+$('#cmpBtn').onclick = () => { S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; };
+// Overlay icons: each one also opens the curve that fixes what it shows.
+const overlay = (g, tab) => { S.guide = S.guide === g ? 0 : g; if(S.guide){ ck = tab; sel = -1; updateTabs(); syncPointFields(); } syncView(); dirty = true; };
+$$('[data-ov]').forEach(b => b.onclick = () => overlay(+b.dataset.ov, b.dataset.ov === '1' ? 'Y' : 'HH'));
+$$('#stabs .tab').forEach(b => b.onclick = () => { S.wf = b.dataset.w; syncView(); dirty = true; });
+
+/* ---------- viewer: point grade, split, readout ---------- */
+const TOOLS = {e:[['exp','Exposure',-4,4],['shExp','Shadows',-2,2],['midExp','Midtones',-2,2],['hiExp','Highlights',-2,2]],
+  t:[['temp','Warmth',-1,1],['tint','Tint',-1,1]], c:[['contrast','Contrast',.5,1.5],['pivot','Pivot',.2,.8]],
+  s:[['sat','Saturation',0,2],['satS','Shadow saturation',0,2],['satM','Midtone saturation',0,2],['satH','Highlight saturation',0,2]],
+  d:[['density','Film density',0,1]], w:[['gam','Midtone wheel'],['off','Offset wheel']]}; // wheels: drag any way
+let tool = null; // {k, i}: the key and which of its controls
+function setTool(k){
+  if(!k) tool = null;
+  else if(tool && tool.k === k) tool.i = (tool.i+1) % TOOLS[k].length;
+  else { tool = {k, i:0}; setPicking(false); setCG(false); }
+  $('#view').classList.toggle('tooling', !!tool); hud();
+}
+function hud(){
+  const h = $('#hud'); if(!tool){ h.hidden = true; return; }
+  const [key, name, lo] = TOOLS[tool.k][tool.i], ball = lo === undefined, n = TOOLS[tool.k].length;
+  const v = ball ? `${S[key+'X'].toFixed(2)}  ${S[key+'Y'].toFixed(2)}` : (lo < 0 && S[key] >= 0 ? '+' : '') + S[key].toFixed(2);
+  h.hidden = false; h.innerHTML = `<b>${name}</b>${v}<span>${n > 1 ? tool.k.toUpperCase() + ' next · ' : ''}drag ${ball ? 'any way' : 'up or down'} · Esc</span>`;
+}
+// Z: the overlay that belongs to the tool or step in use
+function zOverlay(){
+  if(S.guide){ S.guide = 0; syncView(); dirty = true; return; }
+  const g = {e:1, t:2, r:3, u:4}[tool ? tool.k : picking ? 'u' : cgOn ? 'r' : ''] || {exposure:1, skin:2, fx:5}[page] || 1;
+  overlay(g, {1:'Y', 2:'HH', 3:'Y', 4:'HH'}[g] || ck);
+}
+let picking = false, drag = null, splitDrag = false, cgOn = false;
+function setPicking(on){ picking = on; if(on){ setCG(false); setTool(null); } $('#pickBtn').classList.toggle('on', on); $('#view').classList.toggle('picking', on || cgOn); syncView(); }
+function setCG(on){ cgOn = on; if(on && picking) setPicking(false); if(on) setTool(null); $('#cgBtn').classList.toggle('on', on); $('#view').classList.toggle('picking', on || picking); }
+$('#pickBtn').onclick = () => setPicking(!picking);
+$('#cgBtn').onclick = () => setCG(!cgOn);
+$('#pq').onchange = e => { pq = +e.target.value; sizeView(); };
+function addPointIn(k, x){ const keep = ck; ck = k; const i = addPoint(clamp(x, .01, .99), splineFor(k)(x)); ck = keep; return i; }
+cv.addEventListener('pointerdown', e => {
+  if(tool){ const [key] = TOOLS[tool.k][tool.i];
+    drag = {tool:true, x:e.clientX, y:e.clientY, v0:S[key], x0:S[key+'X'], y0:S[key+'Y']}; cv.setPointerCapture(e.pointerId); return; }
+  if(e.altKey){ curvePointFromImage(e); return; }
+  if(cgOn){ // a point on the Y curve and the luma-vs-sat curve at the tone under the pointer
+    const [r,g,b] = pixelAt(e, {noSec:true, noCurves:true}), Y = .2126*r+.7152*g+.0722*b;
+    const iY = addPointIn('Y', Y), iS = addPointIn('LS', Y); if(iY < 0 || iS < 0) return;
+    drag = {cg:true, iY, iS, y0:C.Y[iY][1], s0:C.LS[iS][1], x:e.clientX, y:e.clientY};
+    ck = 'Y'; sel = iY; updateTabs(); bakeCurves(); cv.setPointerCapture(e.pointerId); return;
+  }
+  if(picking){
+    const rgb = pixelAt(e, {noSec:true}), [h, s] = rgb2hsv(...rgb);
+    if(s < .08){ status('That spot is nearly grey. Pick a coloured area'); return; }
+    if(pts.length >= 4){ status('4 points used. Remove one first'); return; }
+    const p = {h, w:.08, dh:0, ds:0, dv:0, rgb}; pts.push(p);
+    drag = {p, x:e.clientX, y:e.clientY}; cv.setPointerCapture(e.pointerId); renderPts(); dirty = true; return;
+  }
+  if(S.cmp === 1){ splitDrag = true; cv.setPointerCapture(e.pointerId); moveSplit(e); }
+});
+function moveSplit(e){ const r = cv.getBoundingClientRect(); S.split = clamp((e.clientX-r.left)/r.width, 0, 1); dirty = true; }
+cv.addEventListener('pointermove', e => {
+  if(drag && drag.tool){
+    const [key, , lo, hi] = TOOLS[tool.k][tool.i], k = e.shiftKey ? .1 : 1, dx = (e.clientX-drag.x)*k, dy = (e.clientY-drag.y)*k;
+    if(lo === undefined){ let x = drag.x0 + dx/300, y = drag.y0 - dy/300; const r = Math.hypot(x, y); if(r > 1){ x /= r; y /= r; } S[key+'X'] = x; S[key+'Y'] = y; }
+    else S[key] = clamp(drag.v0 - dy*(hi-lo)/500, lo, hi); // 500 px of travel covers the whole range
+    sync.forEach(f => f()); hud(); dirty = true; return;
+  }
+  if(drag && drag.cg){
+    const k = e.shiftKey ? .1 : 1, dx = (e.clientX-drag.x)*k, dy = (e.clientY-drag.y)*k;
+    C.Y[drag.iY][1] = clamp(drag.y0 - dy/400, 0, 1); C.LS[drag.iS][1] = clamp(drag.s0 + dx/800, 0, 1);
+    bakeCurves(); syncPointFields(); return;
+  }
+  if(drag){
+    const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+    if(e.shiftKey) drag.p.ds = clamp(dx/200, -1, 1.5);
+    else { drag.p.dh = clamp(dx/1200, -.25, .25); drag.p.dv = clamp(-dy/400, -.5, .5); }
+    renderPts(); dirty = true; return;
+  }
+  if(splitDrag){ moveSplit(e); return; }
+  const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX-r.left)/r.width*SW), y = Math.floor((1-(e.clientY-r.top)/r.height)*SH);
+  if(x < 0 || y < 0 || x >= SW || y >= SH || scopeBuf.length !== SW*SH*4) return;
+  const i = (y*SW+x)*4, R = scopeBuf[i], G = scopeBuf[i+1], B = scopeBuf[i+2], Y = .2126*R+.7152*G+.0722*B;
+  $('#readout').innerHTML = `R ${R.toFixed(3)}  G ${G.toFixed(3)}  B ${B.toFixed(3)}<b>Y ${Y.toFixed(3)}</b>`;
+});
+cv.addEventListener('pointerup', () => { if(drag){ drag = null; commit(); } splitDrag = false; });
+cv.addEventListener('pointerleave', () => { $('#readout').textContent = ''; });
+function renderPts(){
+  const box = $('#pts'); box.innerHTML = '';
+  pts.forEach((p,i) => {
+    const d = document.createElement('div'); d.className = 'pt';
+    const c = p.rgb.map(v => Math.round(clamp(v,0,1)*255)).join(',');
+    d.innerHTML = `<i class="sw" style="background:rgb(${c})"></i><span class="mono">hue ${p.dh>=0?'+':''}${(p.dh*360).toFixed(1)}°  sat ${p.ds>=0?'+':''}${Math.round(p.ds*100)}%  lum ${p.dv>=0?'+':''}${(p.dv*100).toFixed(1)}</span><button class="tab" aria-label="Remove point">Remove</button>`;
+    d.querySelector('button').onclick = () => { pts.splice(i,1); renderPts(); dirty = true; commit(); };
+    box.appendChild(d);
+  });
+}
+
+/* ---------- user LUT ---------- */
+function parseCube(txt){
+  let N = 0, min = [0,0,0], max = [1,1,1]; const vals = [];
+  for(const line of txt.split(/\r?\n/)){
+    const t = line.trim(); if(!t || t[0] === '#') continue;
+    const p = t.split(/\s+/);
+    if(p[0] === 'LUT_3D_SIZE') N = +p[1];
+    else if(p[0] === 'LUT_1D_SIZE') throw new Error('1D LUTs are not supported');
+    else if(p[0] === 'DOMAIN_MIN') min = p.slice(1,4).map(Number);
+    else if(p[0] === 'DOMAIN_MAX') max = p.slice(1,4).map(Number);
+    else if(/^[-+\d.]/.test(p[0])) vals.push(+p[0], +p[1], +p[2]);
+  }
+  if(!(N >= 2 && N <= 129) || vals.length !== N*N*N*3 || vals.some(Number.isNaN)) throw new Error('Not a valid 3D .cube file');
+  return {N, vals: new Float32Array(vals), oddDomain: min.some(v => v !== 0) || max.some(v => v !== 1)};
+}
+function clearLut(){ lutLoaded = false; libActive = ''; userLut = ID_LUT; uploadLUT(ID_LUT.N, ID_LUT.vals); $('#lutName').textContent = ''; dirty = true; }
+function applyCube(txt, name){
+  const {N, vals, oddDomain} = parseCube(txt);
+  uploadLUT(N, vals); userLut = {N, vals}; userCubeText = txt; lutLoaded = true; $('#lutName').textContent = name; dirty = true;
+  showPage('look');
+  status(oddDomain ? 'LUT loaded. Its domain is not 0–1, so it is applied as if it were' : `LUT loaded  ·  ${N}³`);
+}
+async function loadCube(f){
+  try { applyCube(await f.text(), f.name); libActive = ''; renderLib(); } catch(err){ status(err.message); }
+}
+
+/* ---------- LUT library: bundled files in luts/, listed in luts/index.json ---------- */
+let LIB = [], libActive = '', libOk = true, userCubeText = '';
+const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+async function readBundled(path){ // the app reads Resources/luts through the bridge (no fetch on file://)
+  if(bridge && bridge.lut) return bridge.lut.postMessage(path);
+  const z = path.endsWith('.cube'), r = await fetch('luts/' + path + (z ? '.z' : '')); if(!r.ok) throw new Error(`Missing ${path}`);
+  return z ? new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).text() : r.text(); // .cube stored raw-deflated
+}
+function renderLib(){
+  const q = $('#libQ').value.trim().toLowerCase(), cat = $('#libCat').value;
+  const groups = LIB.filter(c => q || c.id === cat).map(c => [c, c.luts.filter(l => !q || l.name.toLowerCase().includes(q))]).filter(g => g[1].length);
+  $('#libList').innerHTML = groups.map(([c, ls]) => (q ? `<div class="grp">${esc(c.label)}</div>` : '') + ls.map(l =>
+    `<button role="option" aria-selected="${l.file === libActive}" data-f="${esc(l.file)}" class="${l.file === libActive ? 'on' : ''}" title="${esc(l.source)} · ${esc(l.license)}">${esc(l.name)}<small>${l.size}³</small></button>`).join('')).join('')
+    || `<div class="grp">${LIB.length ? 'No match' : 'Library not found'}</div>`;
+}
+$('#libList').onclick = async e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const l = LIB.flatMap(c => c.luts).find(x => x.file === b.dataset.f);
+  try { applyCube(await readBundled(l.file), l.name); libActive = l.file; renderLib(); status(`${l.name}  ·  ${l.source}, ${l.license}`); }
+  catch(err){ status(err.message); }
+};
+$('#libCat').onchange = renderLib; $('#libQ').oninput = renderLib;
+const libReady = readBundled('index.json').then(t => {
+  LIB = JSON.parse(t); $('#libCat').innerHTML = LIB.map(c => `<option value="${c.id}">${esc(c.label)} (${c.luts.length})</option>`).join(''); renderLib();
+}).catch(renderLib);
+$('#cube').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) loadCube(f); };
+
+/* ---------- export ---------- */
+function download(blob, name){
+  if(bridge && bridge.save){ // native save panel
+    const r = new FileReader();
+    r.onload = () => bridge.save.postMessage({name, data: r.result.split(',')[1]});
+    r.readAsDataURL(blob); return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Runs the real shader over an identity lattice (effects off) so the LUT matches the preview.
+function buildLUT(N){
+  const data = new Float32Array(N*N*N*4);
+  for(let b=0,i=0; b<N; b++) for(let g=0; g<N; g++) for(let r=0; r<N; r++, i+=4) data.set([r/(N-1), g/(N-1), b/(N-1), 1], i);
+  return shade(data, N, N*N);
+}
+// Shade an array of RGBA float colours (w*h of them) through the grade; returns RGB floats.
+function shade(data, w, h, opts = {}){
+  const src = floatTex(w, h, data), out = floatTex(w, h, null), fb = target(out);
+  renderTo(fb, w, h, src, {data:true, ...opts});
+  const px = new Float32Array(w*h*4); gl.readPixels(0,0,w,h,gl.RGBA,gl.FLOAT,px);
+  gl.deleteFramebuffer(fb); gl.deleteTexture(src); gl.deleteTexture(out); dirty = true;
+  const rgb = new Float32Array(w*h*3); for(let i=0; i<w*h; i++) rgb.set(px.subarray(i*4, i*4+3), i*3);
+  return rgb;
+}
+function cubeText(N){
+  const lut = buildLUT(N), look = $('#look').selectedOptions[0].text;
+  const s = `TITLE "Grainhouse ${look}"\n# Input: ${S.input ? 'Grainhouse generic log curve' : 'Rec.709 display-referred'}\n# Output: Rec.709, gamma 2.4\n# Grain, halation and vignette are not included in a LUT.\nLUT_3D_SIZE ${N}\nDOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 1.0 1.0 1.0\n`;
+  const lines = []; for(let i=0; i<N*N*N; i++) lines.push(`${lut[i*3].toFixed(6)} ${lut[i*3+1].toFixed(6)} ${lut[i*3+2].toFixed(6)}`);
+  return {text: s + lines.join('\n') + '\n', look};
+}
+function exportCube(N){
+  if(!hasFloatRT) return status('LUT export needs float render targets, which this system lacks');
+  if(N*N > MAXT) N = 33;
+  const {text, look} = cubeText(N);
+  download(new Blob([text], {type:'text/plain'}), `grainhouse_${look.toLowerCase().replace(/\s+/g,'-')}_${N}.cube`);
+  status(`LUT exported  ·  ${N}³. Curves, point grades and your loaded LUT are baked in`);
+}
+function exportPNG(){ // full grade and effects at full resolution, without overlay or compare split
+  const q = pq; pq = 1; sizeView();
+  renderTo(null, cv.width, cv.height, srcTex, {spatial:true, seed, dither:true});
+  cv.toBlob(b => download(b, 'grainhouse.png'), 'image/png'); pq = q; sizeView();
+}
+// Batch: the current grade on each chosen still, saved as PNG at full resolution.
+async function batchExport(files){
+  stopVideo(); const q = pq; pq = 1; let n = 0;
+  for(const f of files){
+    const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+    try { await img.decode(); } catch { status(`Skipped ${f.name}: this format cannot be opened`); continue; } finally { URL.revokeObjectURL(url); }
+    S.legal = 0; setSource(img, img.naturalWidth, img.naturalHeight);
+    renderTo(null, cv.width, cv.height, srcTex, {spatial:true, seed, dither:true});
+    download(await new Promise(r => cv.toBlob(r, 'image/png')), f.name.replace(/\.[^.]+$/, '') + '_grainhouse.png'); n++;
+  }
+  pq = q; sizeView(); syncAll(); status(`${n} of ${files.length} stills exported with this grade`);
+}
+// Match: set exposure and white balance so the graded frame's average level and colour meet a reference image.
+function linMean(get, n){ let r = 0, g = 0, b = 0;
+  for(let i=0; i<n; i++){ r += Math.pow(clamp(get(i*4),0,1), 2.4); g += Math.pow(clamp(get(i*4+1),0,1), 2.4); b += Math.pow(clamp(get(i*4+2),0,1), 2.4); }
+  r = r/n + 1e-6; g = g/n + 1e-6; b = b/n + 1e-6; return [r, g, b, .2126*r+.7152*g+.0722*b]; }
+async function matchTo(f){
+  const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+  try { await img.decode(); } catch { return status('This image cannot be opened'); } finally { URL.revokeObjectURL(url); }
+  const c = document.createElement('canvas'); c.width = 256; c.height = Math.max(1, Math.round(256*img.naturalHeight/img.naturalWidth));
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
+  fitTo(linMean(i => d[i]/255, c.width*c.height), true);
+  syncAll(); dirty = true; commit(); status('Exposure and balance matched to the reference. Fine-tune by eye');
+}
+// Exposure (optional), warmth and tint so the graded frame's linear means reach ref's ratios.
+function fitTo(ref, withExp){
+  for(let it=0; it<4; it++){ // the tone curve and look bend the response, so close in over a few passes
+    renderTo(scopeFB, SW, SH, srcTex, {}); const px = readScope(), cur = linMean(i => px[i], SW*SH);
+    if(withExp) S.exp = clamp(S.exp + Math.log2(ref[3]/cur[3]), -4, 4);
+    const gR = 1+.25*S.temp, gG = 1-.2*S.tint, gB = 1-.25*S.temp;
+    const A = (ref[0]/ref[1])/(cur[0]/cur[1])*gR/gG, B = (ref[2]/ref[1])/(cur[2]/cur[1])*gB/gG; // wanted R/G and B/G gains
+    S.temp = clamp(4*(A-B)/(A+B), -1, 1); S.tint = clamp((1-2/(A+B))/.2, -1, 1);
+  }
+}
+// The grade, including which LUT is loaded: a library file by path, a hand-loaded .cube by its text.
+function gradeObj(){
+  const lut = !lutLoaded ? null : libActive ? {lib: libActive, name: $('#lutName').textContent} : {cube: userCubeText, name: $('#lutName').textContent};
+  return {app:'grainhouse', version:1, S:gradeOf(S), pts, C, lut};
+}
+function saveGrade(){
+  const o = gradeObj();
+  download(new Blob([JSON.stringify(o, null, 1)], {type:'application/json'}), 'grade.grainhouse.json');
+}
+async function loadGrade(f){
+  try { await applyGrade(JSON.parse(await f.text())); status(`Grade loaded  ·  ${f.name}`); } catch(err){ status(err.message); }
+}
+async function applyGrade(o){
+    if(!o || o.app !== 'grainhouse' || typeof o.S !== 'object') throw new Error('Not a Grainhouse grade file');
+    for(const k of Object.keys(DEF)) if(!VIEW_KEYS.includes(k) && typeof DEF[k] === 'number') S[k] = typeof o.S[k] === 'number' && Number.isFinite(o.S[k]) ? o.S[k] : DEF[k];
+    S.off = {}; if(o.S.off && typeof o.S.off === 'object') for(const p in PAGE_KEYS) if(o.S.off[p] === true) S.off[p] = true;
+    const okPt = p => p && ['h','w','dh','ds','dv'].every(k => Number.isFinite(p[k])) && Array.isArray(p.rgb);
+    pts.splice(0, pts.length, ...(Array.isArray(o.pts) ? o.pts.filter(okPt).slice(0,4) : []));
+    for(const k of CK){
+      const P = o.C && o.C[k];
+      const ok = Array.isArray(P) && P.length >= 2 && P.length <= 16 && P.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))
+        && P[0][0] === 0 && P[P.length-1][0] === 1 && P.every((p,i) => !i || p[0] > P[i-1][0]);
+      C[k] = ok ? P.map(p => [p[0], clamp(p[1],0,1)]) : clone(CDEF[k]);
+    }
+    if('lut' in o){ // grades saved before LUTs were stored leave the current LUT alone
+      const l = o.lut;
+      if(l && typeof l.lib === 'string'){ applyCube(await readBundled(l.lib), l.name || l.lib); libActive = l.lib; }
+      else if(l && typeof l.cube === 'string'){ applyCube(l.cube, l.name || 'LUT'); libActive = ''; }
+      else clearLut();
+      renderLib();
+    }
+    sel = -1; bakeCurves(); syncAll(); commit();
+}
+$('#gradeFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) loadGrade(f); };
+const menu = $('#menu');
+$('#exportBtn').onclick = e => { e.stopPropagation(); menu.classList.toggle('open'); };
+addEventListener('pointerdown', e => { if(!menu.contains(e.target) && e.target !== $('#exportBtn')) menu.classList.remove('open'); });
+menu.onclick = e => {
+  const a = e.target.closest('button')?.dataset.act; if(!a) return; menu.classList.remove('open');
+  ({png:exportPNG, batch:() => $('#batchFile').click(), lut65:() => exportCube(65), lut33:() => exportCube(33), saveGrade, loadGrade:() => $('#gradeFile').click(), test:selfTest})[a]();
+};
+
+/* ---------- keyboard ---------- */
+addEventListener('keydown', e => {
+  const t = e.target, typing = (t.tagName === 'INPUT' && t.type !== 'range') || t.tagName === 'SELECT';
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if(mod && k === 'z' && !typing){ e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if(mod && k === 'o'){ e.preventDefault(); $('#file').click(); return; }
+  if(mod && k === 'e'){ e.preventDefault(); exportCube(65); return; }
+  if(typing || mod) return;
+  if(e.key === ' ' && video){ e.preventDefault(); togglePlay(); }
+  else if(k === 'b'){ S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; }
+  else if(k === 'p' || k === 'u'){ setPicking(!picking); }
+  else if(k === 'g' || k === 'r'){ setCG(!cgOn); }
+  else if(TOOLS[k]){ setTool(k); }
+  else if(k === 'z'){ zOverlay(); }
+  else if(e.key === 'Escape'){ setPicking(false); setCG(false); setTool(null); menu.classList.remove('open'); }
+});
+
+/* ---------- self-test ---------- */
+function sampleLUT(lut, N, c){
+  const p = c.map(v => clamp(v,0,1)*(N-1)), i0 = p.map(v => Math.min(Math.floor(v), N-2)), f = p.map((v,k) => v-i0[k]);
+  const out = [0,0,0];
+  for(let db=0; db<2; db++) for(let dg=0; dg<2; dg++) for(let dr=0; dr<2; dr++){
+    const w = (dr?f[0]:1-f[0]) * (dg?f[1]:1-f[1]) * (db?f[2]:1-f[2]);
+    const idx = ((i0[2]+db)*N*N + (i0[1]+dg)*N + (i0[0]+dr))*3;
+    for(let k=0; k<3; k++) out[k] += w*lut[idx+k];
+  }
+  return out;
+}
+function selfTest(){
+  const report = (ok, msg) => { status(msg, 9000); console.log(msg); if(bridge && bridge.selftest) bridge.selftest.postMessage({ok, text: msg}); return ok; };
+  if(!hasFloatRT) return report(false, 'Self-test FAILED: no float render targets');
+  const saved = {...S}, savedPts = pts.splice(0), savedC = clone(C), savedLut = lutLoaded, lines = [];
+  let ok = true;
+  const check = (name, err, tol) => { const pass = err < tol; ok = ok && pass; lines.push(`${pass ? 'ok  ' : 'FAIL'}  ${name}: ${err.toExponential(2)} (limit ${tol})`); };
+  const maxErr = (a, b) => { let e = 0; for(let i=0; i<a.length; i++) e = Math.max(e, Math.abs(a[i]-b[i])); return e; };
+  try {
+    lutLoaded = false; C = clone(CDEF); bakeCurves();
+    // 1. Neutral settings must export an identity LUT.
+    Object.assign(S, DEF, {lookAmt:0});
+    const N = 17, id = buildLUT(N), ref0 = new Float32Array(N*N*N*3);
+    for(let b=0,i=0; b<N; b++) for(let g=0; g<N; g++) for(let r=0; r<N; r++, i++) ref0.set([r/(N-1), g/(N-1), b/(N-1)], i*3);
+    check('identity LUT', maxErr(id, ref0), 2e-3);
+    // Random test colours.
+    const K = 512, cols = new Float32Array(K*4);
+    let rnd = 7; const rand = () => (rnd = (rnd*16807) % 2147483647) / 2147483647;
+    for(let i=0; i<K; i++) cols.set([rand(), rand(), rand(), 1], i*4);
+    // 2. Curves: the shader must equal the JS spline to float precision.
+    C.Y = [[0,0],[.25,.06],[.5,.62],[.8,.9],[1,1]]; C.R = [[0,.03],[.4,.46],[1,.97]]; C.B = [[0,0],[.3,.2],[.7,.85],[1,1]];
+    bakeCurves();
+    const fy = splineFor('Y'), fr = splineFor('R'), fg = splineFor('G'), fb = splineFor('B'), got = shade(cols, K, 1), exp = new Float32Array(K*3);
+    for(let i=0; i<K; i++) exp.set([fr(fy(cols[i*4])), fg(fy(cols[i*4+1])), fb(fy(cols[i*4+2]))], i*3);
+    check('curves vs exact spline', maxErr(got, exp), 1e-5);
+    // 3. Spline never overshoots its points.
+    let over = 0; const f2 = splineFor('Y'); for(let i=0; i<=10000; i++){ const v = f2(i/10000); over = Math.max(over, -v, v-1); }
+    check('curve overshoot', Math.max(0, over), 1e-12);
+    // 3b. Colour wheels: shader equals the JS maths; lift keeps white, gain keeps black, gamma keeps both,
+    //     masters keep grey neutral.
+    C = clone(CDEF); bakeCurves();
+    const WS = {liftX:.4, liftY:-.2, liftM:.06, gamX:-.3, gamY:.5, gamM:.2, gainX:.2, gainY:.3, gainM:-.15, offX:.1, offY:-.6, offM:.02};
+    Object.assign(S, DEF, {lookAmt:0}, WS);
+    const wg = shade(cols, K, 1), we = new Float32Array(K*3);
+    for(let i=0; i<K; i++) we.set(wheelsJS([cols[i*4], cols[i*4+1], cols[i*4+2]].map(v => clamp(v,0,1)), S).map(v => clamp(v,0,1)), i*3);
+    check('colour wheels vs JS maths', maxErr(wg, we), 2e-5);
+    const one = (st, v) => { Object.assign(S, DEF, {lookAmt:0}, st); return shade(new Float32Array([v, v, v, 1]), 1, 1); };
+    check('lift keeps white', maxErr(one({liftM:.3, liftX:.5}, 1), [1,1,1]), 1e-5);
+    check('gain keeps black', maxErr(one({gainM:.5, gainY:.7}, 0), [0,0,0]), 1e-6);
+    check('gamma keeps black and white', Math.max(maxErr(one({gamM:.6, gamX:.4}, 0), [0,0,0]), maxErr(one({gamM:.6, gamX:.4}, 1), [1,1,1])), 1e-5);
+    const gm = one({liftM:.1, gamM:.3, gainM:.2, offM:.05}, .4);
+    check('masters keep grey neutral', Math.max(Math.abs(gm[0]-gm[1]), Math.abs(gm[1]-gm[2])), 1e-6);
+    // 4. 65-point LUT must match the live shader, for several kinds of grade.
+    const M = 65;
+    const viaLUT = lut => { const o = new Float32Array(K*3); for(let i=0; i<K; i++) o.set(sampleLUT(lut, M, [cols[i*4], cols[i*4+1], cols[i*4+2]]), i*3); return o; };
+    const cases = [
+      ['LUT65, Rec.709 + look', {look:0, lookAmt:1, tone:1, exp:.3, temp:.2, sat:1.1}, [], CDEF],
+      ['LUT65, log + look', {input:1, look:2, lookAmt:.8, tone:1, exp:0, temp:0, sat:1}, [], CDEF],
+      ['LUT65, colour wheels', {input:0, tone:0, liftM:.05, liftX:.3, gainM:.2, gamY:-.4, offM:-.02}, [], CDEF],
+      ['LUT65, point grade', {input:0, look:0, lookAmt:.6, tone:0}, [{h:0, w:.08, dh:.08, ds:.3, dv:.15, rgb:[1,0,0]}], CDEF],
+      ['LUT65, steep curves + hue curves', {input:0, look:1, lookAmt:.5, tone:0}, [],
+        {...CDEF, Y:[[0,0],[.2,.02],[.45,.6],[1,1]], G:[[0,.02],[.5,.45],[1,1]], HS:[[0,.5],[.33,.8],[.6,.3],[1,.5]], HH:[[0,.5],[.1,.6],[1,.5]], LS:[[0,.3],[.5,.5],[1,.4]]}],
+    ];
+    for(const [name, st, ps, curves] of cases){
+      Object.assign(S, DEF, {lookAmt:0}, st); pts.splice(0, pts.length, ...ps); C = clone(curves); bakeCurves();
+      check(name, maxErr(viaLUT(buildLUT(M)), shade(cols, K, 1)), .03);
+    }
+    // 5. Round trip: write the .cube, parse it back, load it on a neutral grade; must match the grade.
+    const last = cases[3]; Object.assign(S, DEF, {lookAmt:0}, last[1]); pts.length = 0; C = clone(last[3]); bakeCurves();
+    const ref = shade(cols, K, 1), {text} = cubeText(M), cube = parseCube(text);
+    const rows = text.split('\n').filter(l => /^[-\d]/.test(l)).length;
+    if(rows !== M*M*M || cube.N !== M){ ok = false; lines.push(`FAIL  .cube has ${rows} rows`); }
+    uploadLUT(cube.N, cube.vals); lutLoaded = true; C = clone(CDEF); bakeCurves();
+    Object.assign(S, DEF, {lookAmt:0, lutMix:1});
+    check(`.cube round trip (${rows} rows)`, maxErr(shade(cols, K, 1), ref), .03);
+    // Skin indicator: reference skins read as on the line, the light one turned 20 degrees red or 30 green reads so.
+    { Object.assign(S, DEF, {lookAmt:0}); lutLoaded = false; C = clone(CDEF); bakeCurves();
+      const turn = ([r, g, b], deg) => { r /= 255; g /= 255; b /= 255; const y = .2126*r+.7152*g+.0722*b, [cb, cr] = cbcr(r, g, b), t = deg*Math.PI/180;
+        const cb2 = cb*Math.cos(t) - cr*Math.sin(t), cr2 = cb*Math.sin(t) + cr*Math.cos(t); return [y+1.5748*cr2, y-.1873*cb2-.4681*cr2, y+1.8556*cb2].map(v => v*255); };
+      const SK = [[[194,150,130],'on'], [[115,82,68],'on'], [[160,126,86],'on'], [[130,92,67],'on'], [[96,65,52],'on'],
+                  [turn([194,150,130], -20),'red'], [turn([194,150,130], 30),'green']];
+      const px = shade(Float32Array.from(SK.flatMap(([c]) => [...c.map(v => v/255), 1])), SK.length, 1, {guide:2});
+      const cls = i => px[i*3+1] > px[i*3] ? 'green' : px[i*3+1]/px[i*3] > .6 ? 'on' : 'red'; // shade() returns RGB
+      check('Skin indicator on 5 reference skins and 2 off-line ones (misread)', SK.filter(([, want], i) => cls(i) !== want).length, .5); }
+    // 6. Camera curves against published code values (10-bit CV / 1023 to linear reflectance), film curve off.
+    const disp = v => Math.pow(Math.min(Math.max(v, 0), 1), 1/2.4), I = Math.log2(.0481333333/.18);
+    lutLoaded = false; C = clone(CDEF); bakeCurves();
+    const refs = [ // profile, extra state, [code value, linear, tolerance on display value]
+      [2, {}, [[95/1023, 0, 1e-4], [.4105571, .18, 3e-4], [598/1023, .9, 1e-3]]],
+      [6, {}, [[90/1023, 0, 1e-3], [.3395325, .18, 3e-4], [582/1023, .9, 1e-3]]],
+      [7, {}, [[90/1023, 0, 1e-3], [.3849708, .18, 3e-4], [636/1023, .9, 2e-3]]],
+      [8, {exp:I}, [[.38, .0481333, 3e-4], [.5, 1/12, 3e-4], [1, 1, 3e-4]]],
+      // published 18% grey code values (Canon on IRE, so converted to 10-bit code)
+      ...[[9,.3910],[10,.2784],[11,(64+.3434*876)/1023],[12,(64+.3983*876)/1023],[13,.4233],[14,1/3],[15,.3836],[16,.3360],[17,.3988],[18,.6456]]
+        .map(([k, cv]) => [k, {}, [[cv, .18, 2e-3]]]),
+    ];
+    for(const [k, st, list] of refs){
+      Object.assign(S, DEF, {input:k, lookAmt:0, tone:0}, st);
+      const g = new Float32Array(list.length*4); list.forEach(([cv], i) => g.set([cv, cv, cv, 1], i*4));
+      const out = shade(g, list.length, 1);
+      list.forEach(([cv, l, tol], i) => check(`${PROFILES[k][0]} CV ${Math.round(cv*1023)}`, Math.max(...[0,1,2].map(c => Math.abs(out[i*3+c] - disp(l)))), tol));
+    }
+    // 7. Video levels: the browser maps code 64-940 to 0-1, so code 420 arrives as 356/876.
+    Object.assign(S, DEF, {input:2, lookAmt:0, tone:0, legal:1});
+    check('S-Log3 video levels', maxErr(shade(new Float32Array([356/876, 356/876, 356/876, 1]), 1, 1, {data:false}), [disp(.18), disp(.18), disp(.18)]), 3e-4);
+    // 8. Gamut: published S-Gamut3.Cine to Rec.709 row, and the shader must apply the matrix untransposed.
+    const m = PROFILES[2][2];
+    check('S-Gamut3.Cine to 709 row 1', Math.max(...[1.6269, -.5401, -.0868].map((v, j) => Math.abs(v - m[0][j]))), 2e-3);
+    Object.assign(S, DEF, {input:2, lookAmt:0, tone:0});
+    const mv = m.map(r => (r[0] + r[1])*.18);
+    check('S-Gamut3.Cine matrix in shader', maxErr(shade(new Float32Array([420/1023, 420/1023, 95/1023, 1]), 1, 1), mv.map(disp)), 3e-4);
+  } finally {
+    Object.assign(S, saved); pts.splice(0, pts.length, ...savedPts); C = savedC; lutLoaded = savedLut;
+    uploadLUT(userLut.N, userLut.vals); bakeCurves(); syncAll(); dirty = true;
+  }
+  lines.push(`${libOk ? 'ok  ' : 'FAIL'}  LUT library: ${LIB.reduce((n, c) => n + c.luts.length, 0)} LUTs in ${LIB.length} categories`); ok = ok && libOk;
+  return report(ok, `Self-test ${ok ? 'passed' : 'FAILED'}\n` + lines.join('\n'));
+}
+
+/* ---------- start ---------- */
+bakeCurves(); syncAll(); useChart(); commit();
+
+/* ---------- DaVinci Resolve node: the Grainhouse OFX plugin opens the app on its input frame ---------- */
+const RESOLVE = location.search.includes('resolve');
+const bytesToB64 = u => { let t = ''; for(let i=0; i<u.length; i+=0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(t); };
+const b64ToBytes = t => { const b = atob(t), u = new Uint8Array(b.length); for(let i=0; i<b.length; i++) u[i] = b.charCodeAt(i); return u; };
+// Frame file from the plugin: "GHF1", int32 width, int32 height, half-float RGB, bottom row first (as GL wants).
+function loadHalfFrame(bytes){
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if(String.fromCharCode(...bytes.subarray(0,4)) !== 'GHF1') throw new Error('Not a Grainhouse frame');
+  const w = dv.getInt32(4, true), h = dv.getInt32(8, true), px = new Uint16Array(bytes.slice(12, 12 + w*h*6).buffer);
+  if(px.length !== w*h*3) throw new Error('Frame is incomplete');
+  stopVideo();
+  setSource(null, w, h, () => {
+    gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB16F, w, h, 0, gl.RGB, gl.HALF_FLOAT, px); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  });
+}
+// LUT for the plugin: "GHL1 N base64(zlib(uint16 LE deltas per channel))", decoded by ofx/ghcore.h.
+async function encodeLut(N){
+  const v = buildLUT(N), u = new Uint8Array(v.length*2), prev = [0,0,0];
+  for(let i=0; i<v.length; i++){ const q = Math.round(clamp(v[i],0,1)*65535), d = (q - prev[i%3]) & 0xffff; prev[i%3] = q; u[i*2] = d & 255; u[i*2+1] = d >> 8; }
+  const z = await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
+  return `GHL1 ${N} ${bytesToB64(new Uint8Array(z))}`;
+}
+async function applyToResolve(){
+  const msg = {op:'apply', lut: await encodeLut(65), grade: JSON.stringify(gradeObj())};
+  if(location.search.includes('autoapply')){ // end-to-end test: sample colours and what the live shader makes of them
+    const K = 256, c = new Float32Array(K*4); let r = 3; const rand = () => (r = (r*16807) % 2147483647) / 2147483647;
+    for(let i=0; i<K; i++) c.set([rand(), rand(), rand(), 1], i*4);
+    msg.probe = JSON.stringify({colors: [...c], expected: [...shade(c, K, 1)]});
+  }
+  bridge.resolve.postMessage(msg);
+}
+if(RESOLVE){
+  document.body.classList.add('resolve');
+  $('#applyRes').onclick = () => applyToResolve().catch(e => status(e.message));
+  $('#cancelRes').onclick = () => bridge.resolve.postMessage({op:'cancel'});
+  (async () => {
+    await libReady;
+    const g = await bridge.resolve.postMessage({op:'grade'});
+    if(g) await applyGrade(JSON.parse(g));
+    Object.assign(S, {legal:0, grain:0, hal:0, vig:0}); // node input is data levels; spatial effects cannot ride in a LUT
+    loadHalfFrame(b64ToBytes(await bridge.resolve.postMessage({op:'frame'})));
+    past = []; future = []; lastSnap = null; syncAll(); commit(); dirty = true;
+    status('Grading the Resolve node. Press Apply to Resolve when done');
+    if(location.search.includes('autoapply')) applyToResolve();
+  })().catch(e => status(`Resolve: ${e.message}`, 9000));
+}
+{ const ro = new ResizeObserver(() => { drawCurves(); drawScopes(); }); ro.observe($('#curvesP')); ro.observe($('#scopesP')); new ResizeObserver(drawGuideBar).observe($('#view')); }
+function frame(){
+  if(video){
+    if(video.readyState >= 2 && !video.paused){ uploadSource(video); dirty = true; }
+    if(document.activeElement !== $('#scrub')) $('#scrub').value = video.currentTime;
+    $('#tc').textContent = fmtTime(video.currentTime);
+  }
+  if(dirty){ dirty = false; draw(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// Self-test also proves the bundled library loads (through the native bridge in the app).
+if(location.search.includes('selftest')) libReady.then(async () => {
+  try { const l = LIB.flatMap(c => c.luts); if(l.length < 100 || !parseCube(await readBundled(l[0].file))) libOk = false; }
+  catch(err){ libOk = false; }
+  selfTest();
+});
+</script>
+</body>
+</html>

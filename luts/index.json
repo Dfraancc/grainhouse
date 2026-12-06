@@ -1,0 +1,833 @@
+[
+ {
+  "id": "warm",
+  "label": "Teplé",
+  "luts": [
+   {
+    "name": "Golden Hour",
+    "file": "warm/eh-golden-hour.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Amber Haze",
+    "file": "warm/eh-movie-amber-haze.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Arrakis",
+    "file": "warm/eh-movie-arrakis.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Dust Bowl",
+    "file": "warm/eh-movie-dust-bowl.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Wasteland",
+    "file": "warm/eh-movie-wasteland.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Coral Soft",
+    "file": "warm/eh-movie-coral-soft.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Montmartre",
+    "file": "warm/eh-movie-montmartre.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Vintage Warmth",
+    "file": "warm/fresh-vintage-warmth.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Midsummer",
+    "file": "warm/eh-movie-midsummer.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Polaroid PX-680 Warm",
+    "file": "warm/polaroid_px-680_warm.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid PX-70 Warm",
+    "file": "warm/polaroid_px-70_warm.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Portra 400 +",
+    "file": "warm/kodak_portra_400_plus.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "blue",
+  "label": "Modré a chladné",
+  "luts": [
+   {
+    "name": "Deep Teal",
+    "file": "blue/eh-deep-teal.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Midnight",
+    "file": "blue/eh-midnight.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Miami Blue",
+    "file": "blue/eh-movie-miami-blue.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Frontier Cold",
+    "file": "blue/eh-movie-frontier-cold.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Night Drive",
+    "file": "blue/eh-movie-night-drive.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Teal Rec709",
+    "file": "blue/fresh-teal-rec709.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Blue & Pink",
+    "file": "blue/fresh-blue-pink.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "CineStill 800T",
+    "file": "blue/fresh-cinestill-800.cube",
+    "size": 25,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Polaroid PX-680 Cold",
+    "file": "blue/polaroid_px-680_cold.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid PX-70 Cold",
+    "file": "blue/polaroid_px-70_cold.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Fp-100c Cool",
+    "file": "blue/fuji_fp-100c_cool.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid Time Zero Expired Cold",
+    "file": "blue/polaroid_time_zero_expired_cold.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "dramatic",
+  "label": "Dramatické",
+  "luts": [
+   {
+    "name": "Blockbuster",
+    "file": "dramatic/eh-blockbuster.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Bleach Bypass",
+    "file": "dramatic/eh-movie-bleach-bypass.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Stairway",
+    "file": "dramatic/eh-movie-stairway.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Red Accent",
+    "file": "dramatic/eh-movie-red-accent.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Don's Office",
+    "file": "dramatic/eh-movie-dons-office.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Rain City",
+    "file": "dramatic/eh-movie-rain-city.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Moody Forest",
+    "file": "dramatic/eh-moody-forest.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Neon Punch",
+    "file": "dramatic/eh-neon-punch.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Crimson Hallway",
+    "file": "dramatic/eh-movie-crimson-hallway.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Peaky Blinders",
+    "file": "dramatic/fresh-peaky-blinders.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "The Woods",
+    "file": "dramatic/fresh-the-woods.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Code Green",
+    "file": "dramatic/eh-movie-code-green.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Celluloïd",
+    "file": "dramatic/fresh-celluloid.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Severn",
+    "file": "dramatic/fresh-severn.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   }
+  ]
+ },
+ {
+  "id": "vintage",
+  "label": "Old film a vintage",
+  "luts": [
+   {
+    "name": "Kodak Kodachrome 25",
+    "file": "vintage/kodak_kodachrome_25.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Kodachrome 64",
+    "file": "vintage/kodak_kodachrome_64.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Kodachrome 200",
+    "file": "vintage/kodak_kodachrome_200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid 669",
+    "file": "vintage/polaroid_669.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid 690",
+    "file": "vintage/polaroid_690.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid Polachrome",
+    "file": "vintage/polaroid_polachrome.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid Time Zero Expired",
+    "file": "vintage/polaroid_time_zero_expired.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Agfa Precisa 100",
+    "file": "vintage/agfa_precisa_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Lomography X-PRO Slide 200",
+    "file": "vintage/lomography_x-pro_slide_200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Lomography Redscale 100",
+    "file": "vintage/lomography_redscale_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Sepia",
+    "file": "vintage/fuji_xtrans_iii_sepia.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Matte Fade",
+    "file": "vintage/eh-matte-fade.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   },
+   {
+    "name": "Kodak Ektachrome 100 Vs",
+    "file": "vintage/kodak_ektachrome_100_vs.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Pastel Hotel",
+    "file": "vintage/eh-movie-pastel-hotel.cube",
+    "size": 33,
+    "source": "EditorHub",
+    "license": "CC0 1.0"
+   }
+  ]
+ },
+ {
+  "id": "negative",
+  "label": "Filmový negativ",
+  "luts": [
+   {
+    "name": "Kodak Portra 160",
+    "file": "negative/kodak_portra_160.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Portra 400",
+    "file": "negative/kodak_portra_400.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Portra 800",
+    "file": "negative/kodak_portra_800.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 400h",
+    "file": "negative/fuji_400h.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 160c",
+    "file": "negative/fuji_160c.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 800z",
+    "file": "negative/fuji_800z.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Ektar 100",
+    "file": "negative/kodak_ektar_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Superia 200",
+    "file": "negative/fuji_superia_200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Agfa Vista 200",
+    "file": "negative/agfa_vista_200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Superia HG 1600",
+    "file": "negative/fuji_superia_hg_1600.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Superia Reala 100",
+    "file": "negative/fuji_superia_reala_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Agfa Ultra Color 100",
+    "file": "negative/agfa_ultra_color_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Portra 400 UC",
+    "file": "negative/kodak_portra_400_uc.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "slide",
+  "label": "Diapozitiv",
+  "luts": [
+   {
+    "name": "Fuji Velvia 50",
+    "file": "slide/fuji_velvia_50.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Velvia 100 Generic",
+    "file": "slide/fuji_velvia_100_generic.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Provia 100f",
+    "file": "slide/fuji_provia_100f.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Provia 400x",
+    "file": "slide/fuji_provia_400x.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Astia 100f",
+    "file": "slide/fuji_astia_100f.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Sensia 100",
+    "file": "slide/fuji_sensia_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak E-100 GX Ektachrome 100",
+    "file": "slide/kodak_e-100_gx_ektachrome_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Elite Chrome 200",
+    "file": "slide/kodak_elite_chrome_200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Elite Chrome 400",
+    "file": "slide/kodak_elite_chrome_400.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak Elite Extracolor 100",
+    "file": "slide/kodak_elite_extracolor_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji FP 100c",
+    "file": "slide/fuji_fp_100c.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "bw",
+  "label": "Černobílé",
+  "luts": [
+   {
+    "name": "Kodak Tri-x 400",
+    "file": "bw/kodak_tri-x_400.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Ilford HP 5 Plus 400",
+    "file": "bw/ilford_hp_5_plus_400.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Ilford Delta 3200",
+    "file": "bw/ilford_delta_3200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji Neopan Acros 100",
+    "file": "bw/fuji_neopan_acros_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak T-max 100",
+    "file": "bw/kodak_t-max_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak T-max 3200",
+    "file": "bw/kodak_t-max_3200.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Rollei Retro 80s",
+    "file": "bw/rollei_retro_80s.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Ilford Pan F Plus 50",
+    "file": "bw/ilford_pan_f_plus_50.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Agfa APX 100",
+    "file": "bw/agfa_apx_100.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Ilford XP 2",
+    "file": "bw/ilford_xp_2.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Polaroid 667",
+    "file": "bw/polaroid_667.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak HIE Infrared",
+    "file": "bw/kodak_hie_hs_infra.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Rollei Ortho 25",
+    "file": "bw/rollei_ortho_25.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "print",
+  "label": "Kino print",
+  "luts": [
+   {
+    "name": "Kodak 2383",
+    "file": "print/kodak_2383_constlmap.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak 2383 clip",
+    "file": "print/kodak_2383_constlclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak 2383 cusp",
+    "file": "print/kodak_2383_cuspclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak 2393",
+    "file": "print/kodak_2393_constlmap.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak 2393 clip",
+    "file": "print/kodak_2393_constlclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Kodak 2393 cusp",
+    "file": "print/kodak_2393_cuspclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3513",
+    "file": "print/fuji_3513_constlmap.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3513 clip",
+    "file": "print/fuji_3513_constlclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3513 cusp",
+    "file": "print/fuji_3513_cuspclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3510",
+    "file": "print/fuji_3510_constlmap.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3510 clip",
+    "file": "print/fuji_3510_constlclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Fuji 3510 cusp",
+    "file": "print/fuji_3510_cuspclip.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ },
+ {
+  "id": "fuji",
+  "label": "Fuji simulace",
+  "luts": [
+   {
+    "name": "Classic Chrome",
+    "file": "fuji/fuji_xtrans_iii_classic_chrome.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Pro Neg Hi",
+    "file": "fuji/fuji_xtrans_iii_pro_neg_hi.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Pro Neg Std",
+    "file": "fuji/fuji_xtrans_iii_pro_neg_std.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Provia",
+    "file": "fuji/fuji_xtrans_iii_provia.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Velvia",
+    "file": "fuji/fuji_xtrans_iii_velvia.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Astia",
+    "file": "fuji/fuji_xtrans_iii_astia.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Acros",
+    "file": "fuji/fuji_xtrans_iii_acros.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Acros + R",
+    "file": "fuji/fuji_xtrans_iii_acrosplusr.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Acros + Ye",
+    "file": "fuji/fuji_xtrans_iii_acrosplusye.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   },
+   {
+    "name": "Monochrome",
+    "file": "fuji/fuji_xtrans_iii_mono.cube",
+    "size": 13,
+    "source": "Film-Luts (G'MIC)",
+    "license": "MIT"
+   }
+  ]
+ }
+]

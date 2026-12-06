@@ -1,0 +1,5 @@
+Grainhouse.app/
+Grainhouse.ofx.bundle/
+dist/
+.DS_Store
+research/tmp/
