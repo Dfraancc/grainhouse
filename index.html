@@ -34,7 +34,8 @@ header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:0 12px 
 .btn.primary{background:var(--t1);color:#141415;border-color:transparent;font-weight:500;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 .btn.primary:hover{background:#ffffff}
 .btn input[type=file]{display:none}
-#libCat{flex:1;min-width:0}#libQ{width:96px;outline:none}#libQ:focus{border-color:var(--line2)}
+#libCat{flex:1;min-width:0}#libQ{width:120px;outline:none}
+.page h4.sub{margin:16px 0 4px;font-size:12px;font-weight:500;color:var(--t3)}.page .phead+h4.sub{margin-top:0}#libQ:focus{border-color:var(--line2)}
 #libList{height:150px;overflow:auto;margin:8px 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg0)}
 #libList button{display:flex;width:100%;height:28px;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--t1);font:inherit;text-align:left}
 #libList button:hover{background:var(--raised)}#libList button.on{background:var(--raised);color:var(--acc)}
@@ -181,8 +182,8 @@ input[type=range]:active::-webkit-slider-thumb{background:var(--acc)}
 input[type=range]::-moz-range-track{height:2px;background:rgba(237,237,237,.16)}
 input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;background:var(--t1);border:0}
 
-#toast{position:fixed;left:calc(50% - 160px);bottom:calc(var(--stripH,320px) + 48px);transform:translate(-50%,8px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast{position:fixed;left:16px;top:96px;transform:translateY(-4px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:none}
 #keys{position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,11,12,.6);z-index:30}
 #keys[hidden]{display:none}
 #meter{padding:12px 16px 16px;border-bottom:1px solid var(--line)}#meter h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--t3)}
@@ -205,6 +206,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 #qualP[hidden]{display:none}
 #qualP .qhead{display:flex;gap:6px;align-items:center;margin:6px 0 2px;color:var(--t2)}
 #qualP .qhead>span{flex:1}#qualP .qhead>label{flex:1;color:var(--t1)}
+#qwinOv{position:absolute;pointer-events:none;left:0;top:0;width:0;height:0}
 </style>
 </head>
 <body>
@@ -227,6 +229,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <symbol id="i-skin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/></symbol>
   <symbol id="i-scope" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 15l3-5 3 3 3-6 3 5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-qual" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke-dasharray="2 2"/><path d="M12 10v4M10 12h4"/></symbol><!-- [qualifier, 44] -->
   <symbol id="i-pick" viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></symbol>
 </svg>
 
@@ -277,7 +280,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <button class="tool noRes" data-go="fx" data-mode="final"><svg class="i"><use href="#i-spark"/></svg>Effects</button>
   <i class="tsep"></i>
   <button class="tool" id="cgBtn" title="Click and grade: press on the image and drag. Up and down brightens or darkens that tone, sideways changes its saturation (G)"><svg class="i"><use href="#i-pick"/></svg>Click &amp; grade</button>
-  <button class="tool" id="qualBtn" title="Qualifier and window: a secondary correction on part of the image (Q)">Qualify</button><!-- [qualifier, 44] -->
+  <button class="tool" id="qualBtn" title="Qualifier and window: a secondary correction on part of the image (Q)"><svg class="i"><use href="#i-qual"/></svg>Qualify</button><!-- [qualifier, 44] -->
   <span class="spacer"></span>
   <select class="btn" id="pq" title="Preview quality. Export is always full resolution" aria-label="Preview quality"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select>
   <i class="tsep"></i>
@@ -310,6 +313,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
       <div class="qhead"><span>Correction</span></div>
       <div id="g-qadj"></div>
     </section>
+    <canvas id="qwinOv" aria-hidden="true"></canvas><!-- [qualifier window handle, 44] -->
     <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
     <div id="drop">Drop an image, video, .cube or grade file</div>
   </div>
@@ -371,8 +375,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   </section>
   <section class="page" data-p="match" hidden>
     <div class="phead"><h3>Shot matching</h3><span class="spacer"></span><button class="tab" data-go="colour" title="Next step: Colour">Next</button></div>
-    <div class="btns"><button class="btn" id="refBtn">Load reference shot…</button><button class="btn" id="matchBtn" disabled>Match exposure and balance</button></div>
-    <p class="hint">Load a still from the shot this one cuts with. It shows beside the image. Match sets exposure, warmth and tint so the two sit together; finish by eye with E and T, dragging on the image.</p>
+    <div class="btns"><button class="btn" id="refBtn">Load reference shot…</button><button class="btn" id="matchBtn" disabled>Match exposure and balance</button><button class="btn" id="wipeBtn" disabled title="Wipe against the reference instead of side by side">Wipe</button></div>
+    <p class="hint">Load a still from the shot this one cuts with. It shows side by side, or as a wipe. Match sets exposure, warmth and tint; finish by eye with <kbd>E</kbd> and <kbd>T</kbd> on the image</p>
   </section>
   <section class="page" data-p="colour" hidden>
     <div class="phead"><h3>Colour</h3><span class="spacer"></span><button class="tab" data-go="look" title="Next step: Look">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="colour" checked><i></i></label></div>
@@ -382,9 +386,11 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   </section>
   <section class="page" data-p="look" hidden>
     <div class="phead"><h3>Look</h3><span class="spacer"></span><button class="tab" data-go="fx" title="Next step: Effects">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="look" checked><i></i></label></div>
+    <h4 class="sub">Film print</h4>
     <div class="field"><span>Film look</span><select class="btn" id="look"><option value="-1">None</option><option value="0">Warm Negative</option><option value="1">Silver Retain</option><option value="2">Sodium Night</option><option value="3">Pastel Print</option></select></div>
     <div id="g-look"></div>
-    <div class="btns" style="margin-top:12px"><select class="btn" id="libCat" aria-label="LUT category"></select><input class="btn" id="libQ" type="search" placeholder="Search LUTs" aria-label="Search LUTs"></div>
+    <h4 class="sub">LUT</h4>
+    <div class="btns"><select class="btn" id="libCat" aria-label="LUT category"></select><input class="btn" id="libQ" type="search" placeholder="Search LUTs" aria-label="Search LUTs"></div>
     <div id="libList" role="listbox" aria-label="LUT library"></div>
     <div class="btns"><button class="btn" id="noLut">No LUT</button><label class="btn">Load .cube<input id="cube" type="file" accept=".cube"></label><span class="hint" id="lutName" style="margin:0"></span></div>
     <div id="g-lut" style="margin-top:8px"></div>
@@ -392,8 +398,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <section class="page noRes" data-p="fx" hidden>
     <div class="phead"><h3>Film effects</h3><span class="spacer"></span><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="fx" checked><i></i></label></div>
     <div id="g-fx"></div>
-    <label class="field chk"><span>Effects off while playing</span><input type="checkbox" id="fxLite"></label>
-    <p class="hint">Grain, bloom and halation are the heavy part. Turn them off during playback, or lower the preview quality in the tool bar.</p>
+    <label class="field chk"><span>Off while playing</span><span class="sw"><input type="checkbox" id="fxLite"><i></i></span></label>
+    <p class="hint">Grain, bloom and halation cost the most. Turn them off for playback or lower the preview quality</p>
   </section>
 </aside>
 </main>
@@ -1496,7 +1502,11 @@ async function openFile(f){
 $('#batchFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if(fs.length) batchExport(fs); };
 let refFile = null; // reference still for shot matching, shown beside the image
 $('#matchFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(!f) return;
-  refFile = f; const im = $('#refImg'); if(im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(f); $('#matchBtn').disabled = false; syncView(); };
+  refFile = f; const im = $('#refImg'); if(im.src) URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(f); $('#matchBtn').disabled = false; $('#wipeBtn').disabled = !window.setWipeSource; im.onload = () => { if(refWipe) setWipeSource(im); }; syncView(); };
+// Match wipe: the reference is bound as the wipe still (stills/wipe path, 44); side by side otherwise
+let refWipe = false;
+function setRefWipe(on){ if(on === refWipe || !window.setWipeSource) return; refWipe = on; setWipeSource(on ? $('#refImg') : null); $('#wipeBtn').classList.toggle('on', on); syncView(); }
+$('#wipeBtn').onclick = () => setRefWipe(!refWipe);
 $('#refBtn').onclick = () => $('#matchFile').click();
 $('#matchBtn').onclick = () => refFile && matchTo(refFile);
 $('#awbBtn').onclick = () => { fitTo([1,1,1,1], false); syncAll(); dirty = true; commit(); status('White balance set so the frame averages to neutral. Fine-tune by eye'); };
@@ -1649,14 +1659,15 @@ function syncView(){
   $('#view').classList.toggle('split', S.cmp === 1 && !picking); $('#vtag').hidden = S.cmp !== 2;
   $$('#stabs .tab').forEach(b => b.classList.toggle('on', b.dataset.w === S.wf));
   $('#curvesP').hidden = !PAGE_CURVE[page] && !S.guide; // the step's curve sits beside the scopes; with an overlay on it marks where to drag
-  const sbs = page === 'match' && !!refFile; $('#refImg').hidden = !sbs; $('#view').classList.toggle('sbs', sbs);
-  drawGuideBar();
+  if(refWipe && page !== 'match') setRefWipe(false);
+  const sbs = page === 'match' && !!refFile && !refWipe; $('#refImg').hidden = !sbs; $('#view').classList.toggle('sbs', sbs);
+  drawGuideBar(); refreshMod();
 }
 function syncAll(){ hud(); sync.forEach(f => f()); for(const [k, s] of Object.entries(selects)) $(s).value = S[k]; syncView(); renderPts(); updateTabs(); syncPointFields(); }
 // Per-step reset: every control on the step's page goes back to its default (skin also drops its picked points).
 for(const [k, sel_] of Object.entries(selects)) $(sel_).dataset.k = k;
-const pageKeys = el => [...el.querySelectorAll('[data-k]')].flatMap(n => n.dataset.k.split(' ')).filter(k => k in DEF);
-const pageMod = el => pageKeys(el).some(k => S[k] !== DEF[k]) || (el.dataset.p === 'skin' && pts.length > 0);
+function pageKeys(el){ return (PAGE_KEYS[el.dataset.p] || []).filter(k => k in DEF); } // the same keys the step's on/off switch neutralises
+function pageMod(el){ return pageKeys(el).some(k => S[k] !== DEF[k]) || (el.dataset.p === 'skin' && pts.length > 0); }
 $$('.page .phead').forEach(h => { const pg = h.closest('.page'); if(!pageKeys(pg).length) return;
   const b = document.createElement('button'); b.className = 'tab preset'; b.title = 'Reset this step'; b.setAttribute('aria-label', 'Reset this step');
   b.innerHTML = '<svg class="i"><use href="#i-reset"/></svg>'; h.querySelector('.spacer').after(b);
@@ -2079,6 +2090,21 @@ function loadStills(){
   }
   renderStills();
 }
+// Wipe against any image (e.g. the Match reference): an <img>, canvas, ImageBitmap or WebGLTexture; null ends it.
+// A texture passed in stays owned by the caller. Shows as "Wipe Ref" on the Compare button.
+let wipeExt = null;
+function setWipeSource(src){
+  if(wipeExt && wipeExt.own) gl.deleteTexture(wipeExt.tex);
+  if(stillSel === wipeExt) stillSel = null; wipeExt = null;
+  if(src){
+    let tex = src, own = false;
+    if(!(src instanceof WebGLTexture)){ tex = tex2D(gl.LINEAR); own = true; gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+    wipeExt = {id: 'Ref', tex, own}; stillSel = wipeExt; S.cmp = 1;
+  }
+  stillsView();
+}
+window.setWipeSource = setWipeSource;
 $('#grabStill').onclick = grabStill;
 addEventListener('keydown', e => { // runs after the main key handler
   if((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyG'){ e.preventDefault(); grabStill(); }
@@ -2135,6 +2161,57 @@ addEventListener('keydown', e => {
   else if(e.code === 'KeyH' && e.shiftKey && !$('#qualP').hidden){ S.qView = (S.qView+1) % 3; qSync(); dirty = true; } // Resolve: Shift+H highlight
 });
 if(!qualOK) $('#qualBtn').title += ' (unavailable: shader did not compile, see console)';
+/* Window handle on the image: drag the centre to move, the edge to resize, ⌥-drag to set the feather.
+   Drawn on #qwinOv, laid over #c; v_uv.y is up, screen y is down. */
+const qOv = $('#qwinOv');
+const qWinOn = () => !$('#qualP').hidden && S.qWin > 0;
+function qGeom(){ const r = cv.getBoundingClientRect(), H = r.height;
+  return {r, cx: r.left + S.qX*r.width, cy: r.top + (1-S.qY)*H, rx: Math.max(S.qR*S.qAsp*H, 1), ry: Math.max(S.qR*H, 1)}; }
+function qHit(e){ // 'centre', 'edge' or null for a pointer event
+  const g = qGeom(), dx = e.clientX-g.cx, dy = e.clientY-g.cy;
+  if(Math.hypot(dx, dy) < 10) return 'centre';
+  const fk = 1-S.qFeather; if(fk > .02 && Math.hypot(dx-g.rx*fk, dy) < 8) return 'feather'; // feather handle on the inner ring
+  const dn = Math.hypot(dx/g.rx, dy/g.ry);
+  return Math.abs(dn-1)*Math.min(g.rx, g.ry) < 8 ? 'edge' : null;
+}
+let qDrag = null, qSig = '';
+function drawQWin(){ // placed like #gbar/#skinKey; style per 67: hairline, 6px square handles, accent only while dragged
+  const on = qWinOn();
+  const sig = [on, S.qX, S.qY, S.qR, S.qAsp, S.qFeather, S.qWin, cv.offsetLeft, cv.offsetTop, cv.offsetWidth, cv.offsetHeight, devicePixelRatio, qDrag && qDrag.hit].join();
+  if(sig === qSig) return; qSig = sig;
+  Object.assign(qOv.style, {left: cv.offsetLeft+'px', top: cv.offsetTop+'px', width: cv.offsetWidth+'px', height: cv.offsetHeight+'px'});
+  const dpr = sizeCanvas(qOv), W = cv.offsetWidth, H = cv.offsetHeight, x = qOv.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  if(!on) return;
+  const g = qGeom(), cx = g.cx-g.r.left, cy = g.cy-g.r.top, f = clamp(1-S.qFeather, 0, 1), act = qDrag && qDrag.hit;
+  x.lineWidth = 1; x.strokeStyle = 'rgba(237,237,237,.7)';
+  const ell = (k, dash) => { x.setLineDash(dash); x.beginPath(); x.ellipse(cx, cy, g.rx*k, g.ry*k, 0, 0, 2*Math.PI); x.stroke(); };
+  ell(1, []); if(f > .02) ell(f, [4, 4]); x.setLineDash([]);
+  const sq = (px, py, hot) => { x.fillStyle = hot ? '#e0a446' : '#ededed'; x.strokeStyle = '#0b0b0c';
+    x.fillRect(Math.round(px)-3, Math.round(py)-3, 6, 6); x.strokeRect(Math.round(px)-3.5, Math.round(py)-3.5, 7, 7); };
+  sq(cx, cy, act === 'centre');
+  for(const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) sq(cx + dx*g.rx, cy + dy*g.ry, act === 'edge');
+  if(f > .02) sq(cx + g.rx*f, cy, act === 'feather');
+}
+(function qLoop(){ drawQWin(); requestAnimationFrame(qLoop); })(); // redraws only when the signature changes (also covers strip resize)
+new ResizeObserver(() => { qSig = ''; }).observe($('#view'));
+addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#qualP').hidden && !qDrag){ $('#qualP').hidden = true; qSync(); } });
+cv.addEventListener('pointerdown', e => { // capture phase, before split drag and point grades
+  if(!qWinOn() || qPicking) return;
+  const hit = e.altKey ? 'feather' : qHit(e); if(!hit) return;
+  e.stopImmediatePropagation(); e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  const g = qGeom(); qDrag = {hit, x0: e.clientX, y0: e.clientY, X: S.qX, Y: S.qY, r: g.r};
+}, true);
+cv.addEventListener('pointermove', e => {
+  if(!qDrag){ if(qWinOn() && !qPicking){ const h = e.altKey ? 'feather' : qHit(e); cv.style.cursor = h === 'centre' ? 'move' : h ? 'nwse-resize' : ''; } return; }
+  e.stopImmediatePropagation();
+  const d = qDrag, g = qGeom();
+  if(d.hit === 'centre'){ S.qX = clamp(d.X + (e.clientX-d.x0)/d.r.width, 0, 1); S.qY = clamp(d.Y - (e.clientY-d.y0)/d.r.height, 0, 1); }
+  else { const dn = Math.hypot((e.clientX-g.cx)/g.rx, (e.clientY-g.cy)/g.ry); // pointer's distance in units of the current radius
+    if(d.hit === 'edge') S.qR = clamp(S.qR*dn, .02, 1.5); else S.qFeather = clamp(1-dn, .01, 1); }
+  qSync(); sync.forEach(f => f()); dirty = true;
+}, true);
+cv.addEventListener('pointerup', e => { if(!qDrag) return; e.stopImmediatePropagation(); qDrag = null; commit(); }, true);
 
 /* ---------- self-test ---------- */
 function sampleLUT(lut, N, c){
