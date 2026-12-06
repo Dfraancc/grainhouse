@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+// Grainhouse end-to-end regression: drives index.html in headless Chrome through every step with real clicks,
+// asserts no console errors, sane pixels (finite, not flat, changes when a control moves) and valid exports.
+// Run:  node tools/e2e/e2e.mjs [image ...]      (first time: cd tools/e2e && npm i)
+// Env:  GH_VIDEO=<mp4/mov> (default: an S-Log3 clip in ~/Downloads if present), GH_HEADED=1 to watch, GH_SHOTS=<dir> for screenshots.
+// Exit code 0 = all checks passed. Serves the repo itself on a free port, so it never clashes with anyone's http.server.
+import { chromium } from 'playwright-core';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const HARNESS = path.join(ROOT, 'tools/harness/img');
+const argImgs = process.argv.slice(2);
+const imgs = argImgs.length ? argImgs : fs.existsSync(HARNESS)
+  ? fs.readdirSync(HARNESS).filter(f => /\.(jpe?g|png)$/i.test(f)).sort().slice(0, 3).map(f => path.join(HARNESS, f)) : [];
+const VIDEO = process.env.GH_VIDEO ?? path.join(os.homedir(), 'Downloads/8 Bit Footage SLOG3 Sony ZV1!.mp4');
+const SHOTS = process.env.GH_SHOTS;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-e2e-'));
+
+// ---- static server for the repo ----
+const TYPES = {'.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.cube':'text/plain', '.png':'image/png', '.jpg':'image/jpeg'};
+const server = http.createServer((req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if(!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()){ res.writeHead(404); return res.end(); }
+  res.writeHead(200, {'content-type': TYPES[path.extname(p)] || 'application/octet-stream'}); fs.createReadStream(p).pipe(res);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+
+// ---- results ----
+const results = []; let failed = 0;
+const check = (name, ok, info = '') => { results.push({name, ok, info}); if(!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); return ok; };
+
+const browser = await chromium.launch({channel: 'chrome', headless: !process.env.GH_HEADED, args: ['--autoplay-policy=no-user-gesture-required']});
+const ctx = await browser.newContext({viewport: {width: 1600, height: 1000}, acceptDownloads: true});
+const errors = [];
+const GLSL = /ERROR: \d+:\d+|undeclared identifier|shader|LINK_STATUS/i;
+const watch = page => {
+  page.on('console', m => { const t = m.text();  // 4xx are logged below, with URL; Chrome reports WebGL errors as warnings
+    if((m.type() === 'error' && !/Failed to load resource/.test(t)) || (m.type() === 'warning' && /WebGL|GL_INVALID|GL ERROR/i.test(t))) errors.push(t); });
+  page.on('pageerror', e => { errors.push('pageerror: ' + e.message);
+    if(GLSL.test(e.message)) console.log(`\n!!!! SHADER COMPILE/LINK ERROR: ${e.message.split('\n').slice(0, 4).join(' / ')}\n`); });
+  page.on('response', r => { if(r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errors.push(`HTTP ${r.status()} ${r.url()}`); });
+};
+const noNewErrors = (name, from) => check(`${name}: no console errors`, errors.length === from, errors.slice(from).join(' | ').slice(0, 300));
+
+// Pixel stats of what the viewer shows: mean per channel, luma std. Waits two frames for draw().
+// x0..x1: horizontal part of the frame to measure (0..1).
+const stats = (page, x0 = 0, x1 = 1) => page.evaluate(async ([x0, x1]) => {
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const c = document.querySelector('#c'), t = document.createElement('canvas'); t.width = 160; t.height = 90;
+  const x = t.getContext('2d'); x.drawImage(c, c.width*x0, 0, c.width*(x1-x0), c.height, 0, 0, 160, 90); const d = x.getImageData(0, 0, 160, 90).data;
+  let n = 0, s = [0,0,0], y = 0, y2 = 0;
+  for(let i=0; i<d.length; i+=4){ n++; for(let k=0; k<3; k++) s[k] += d[i+k]; const l = .2126*d[i]+.7152*d[i+1]+.0722*d[i+2]; y += l; y2 += l*l; }
+  const ym = y/n;
+  return {r: s[0]/n, g: s[1]/n, b: s[2]/n, y: ym, std: Math.sqrt(Math.max(0, y2/n - ym*ym)), w: c.width, h: c.height};
+}, [x0, x1]);
+const sane = (name, st) => check(`${name}: sane pixels`, st.w > 1 && st.std > 2 && st.y > 3 && st.y < 252 && [st.r, st.g, st.b].every(Number.isFinite),
+  `mean ${st.r.toFixed(0)},${st.g.toFixed(0)},${st.b.toFixed(0)} std ${st.std.toFixed(1)} ${st.w}x${st.h}`);
+const diff = (a, b) => Math.abs(a.r-b.r) + Math.abs(a.g-b.g) + Math.abs(a.b-b.b);
+const snap = page => page.evaluate(() => snap());
+const shot = async (page, name) => { if(SHOTS){ fs.mkdirSync(SHOTS, {recursive: true}); await page.screenshot({path: path.join(SHOTS, name + '.png')}); } };
+// Move a slider like a user: set value, fire input + change (change commits to history).
+const slide = (page, sel, v) => page.evaluate(([sel, v]) => { const r = document.querySelector(sel); r.value = v;
+  r.dispatchEvent(new Event('input', {bubbles: true})); r.dispatchEvent(new Event('change', {bubbles: true})); }, [sel, v]);
+const download = async (page, act) => {
+  const [dl] = await Promise.all([page.waitForEvent('download', {timeout: 30000}), (async () => { await page.click('#exportBtn'); await page.click(`#menu [data-act="${act}"]`); })()]);
+  const p = path.join(TMP, dl.suggestedFilename()); await dl.saveAs(p); return p;
+};
+
+try {
+  // 1. Built-in self-test in the browser.
+  { const page = await ctx.newPage(); watch(page);
+    const done = new Promise(r => page.on('console', m => { if(/^Self-test (passed|FAILED)/.test(m.text())) r(m.text()); }));
+    await page.goto(BASE + '?selftest');
+    const txt = await Promise.race([done, new Promise(r => setTimeout(() => r('timeout'), 60000))]);
+    check('browser self-test', txt.startsWith('Self-test passed'), txt.split('\n').filter(l => l.startsWith('FAIL')).join(' | ') || (txt === 'timeout' ? 'timeout' : ''));
+    noNewErrors('self-test page', 0); await page.close(); }
+
+  const page = await ctx.newPage(); watch(page);
+  await page.goto(BASE);
+  const booted = await page.waitForFunction(() => typeof S === 'object' && typeof shade === 'function', null, {timeout: 15000}).then(() => true, () => false);
+  if(!check('app boots (shaders compile)', booted && !errors.some(t => GLSL.test(t)), errors.filter(t => GLSL.test(t)).join(' | ').slice(0, 300))) throw new Error('app did not boot');
+  let e0 = errors.length;
+  sane('test chart', await stats(page)); await shot(page, '00-chart');
+
+  // 2. Every step on the chart and on each image: panel opens, pixels sane, a control moves the picture, undo/redo.
+  for(const src of [null, ...imgs]){
+    const tag = src ? path.basename(src) : 'chart';
+    if(src){ await page.setInputFiles('#file', src); await page.waitForFunction(n => document.querySelector('#toast').textContent.includes(n), path.basename(src), {timeout: 15000}).catch(() => {}); }
+    await page.click('#resetBtn');
+    sane(`${tag} loaded`, await stats(page));
+    const STEPS = [
+      ['convert', async () => { await page.selectOption('#input', {index: 2}); }],          // a log profile
+      ['exposure', async () => { await slide(page, '#g-exp input[type=range]', 1.5); }],
+      ['skin', async () => { await page.click('#awbBtn'); await slide(page, '#g-wb input[type=range]', .6); }],
+      ['match', async () => { if(!src) return 'skip';
+        await page.setInputFiles('#matchFile', imgs.find(f => f !== src) || src); await page.click('#matchBtn');
+        await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('matched'), null, {timeout: 10000}); }],
+      ['colour', async () => { await slide(page, '#g-film input[type=range]', .9); }],
+      ['look', async () => { await page.selectOption('#look', '1'); const it = page.locator('#libList > *').first(); if(await it.count()) await it.click(); }],
+      ['fx', async () => { for(const r of await page.locator('#g-fx input[type=range]').all()) await r.evaluate(el => { el.value = el.max; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }); }],
+    ];
+    for(const [step, act] of STEPS){
+      // open the step the way a user does: its mode tab, then its tool button
+      await page.click(`#modes [data-mode="${({convert:'base', exposure:'base', skin:'base', match:'match'})[step] || 'final'}"]`);
+      await page.click(`#tools [data-go="${step}"]`);
+      check(`${tag} / ${step}: panel opens`, await page.locator(`.page[data-p="${step}"]`).isVisible());
+      const before = await stats(page), s0 = await snap(page);
+      if(await act() === 'skip') continue;
+      await page.evaluate(() => commit());
+      const after = await stats(page), s1 = await snap(page);
+      sane(`${tag} / ${step}`, after);
+      check(`${tag} / ${step}: grade changed`, s0 !== s1);
+      check(`${tag} / ${step}: picture changed`, diff(before, after) > 0.5, `Δ ${diff(before, after).toFixed(2)}`);
+      await shot(page, `${tag}-${step}`);
+    }
+    // undo / redo walk the whole history back and forth
+    const end = await snap(page), n = await page.evaluate(() => past.length);
+    for(let i=0; i<n; i++) await page.click('#undoBtn');
+    const start = await snap(page);
+    for(let i=0; i<n; i++) await page.click('#redoBtn');
+    check(`${tag}: undo ${n} steps then redo returns the grade`, n > 3 && (await snap(page)) === end && start !== end);
+    noNewErrors(tag, e0); e0 = errors.length;
+  }
+
+  // 3. Exports: PNG, LUT 33/65, grade save + load.
+  { const png = await download(page, 'png'), b = fs.readFileSync(png);
+    const [w, h] = [b.readUInt32BE(16), b.readUInt32BE(20)], src = await page.evaluate(() => srcDim);
+    check('export PNG', b.subarray(1, 4).toString() === 'PNG' && w === Math.round(src[0]*src[2]) && h === Math.round(src[1]*src[2]), `${w}x${h}, ${(b.length/1e6).toFixed(1)} MB`);
+    for(const N of [33, 65]){
+      const t = fs.readFileSync(await download(page, 'lut' + N), 'utf8');
+      const rows = t.split('\n').filter(l => /^[-\d]/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
+      const okVals = rows.every(r => r.length === 3 && r.every(v => Number.isFinite(v) && v >= 0 && v <= 1));
+      check(`export LUT ${N}`, t.includes(`LUT_3D_SIZE ${N}`) && rows.length === N**3 && okVals, `${rows.length} rows`);
+    }
+    const gp = await download(page, 'saveGrade'), g = JSON.parse(fs.readFileSync(gp, 'utf8')), saved = await snap(page);
+    check('save grade', g.app === 'grainhouse' && typeof g.S === 'object');
+    await page.click('#resetBtn');
+    await page.setInputFiles('#gradeFile', gp);
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Grade loaded'), null, {timeout: 10000}).catch(() => {});
+    check('load grade restores it exactly', (await snap(page)) === saved);
+    noNewErrors('exports', e0); e0 = errors.length; }
+
+  // 4. Video: plays, frames change, pause and scrub work, grade applies.
+  if(VIDEO && fs.existsSync(VIDEO)){
+    await page.setInputFiles('#file', VIDEO);
+    const ok = await page.waitForFunction(() => video && !video.paused && video.currentTime > .3, null, {timeout: 15000}).then(() => true, () => false);
+    check('video plays', ok);
+    if(ok){
+      check('video turns on limited levels', await page.evaluate(() => S.legal === 1));
+      const a = await stats(page); await page.waitForTimeout(800); const b = await stats(page);
+      sane('video frame', b); check('video frames change while playing', diff(a, b) > 0.1, `Δ ${diff(a, b).toFixed(2)}`);
+      await page.click('#playBtn'); const t1 = await page.evaluate(() => video.currentTime); await page.waitForTimeout(400);
+      check('pause stops playback', await page.evaluate(t => video.paused && video.currentTime === t, t1));
+      await slide(page, '#scrub', 2); await page.waitForFunction(() => Math.abs(video.currentTime - 2) < .05 && !video.seeking, null, {timeout: 5000}).catch(() => {});
+      check('scrub seeks', await page.evaluate(() => Math.abs(video.currentTime - 2) < .05));
+      const f0 = await stats(page);
+      await page.click('#modes [data-mode="base"]'); await page.click('#tools [data-go="exposure"]'); await slide(page, '#g-exp input[type=range]', 1);
+      check('grade applies to paused video', diff(f0, await stats(page)) > .5);
+    }
+    noNewErrors('video', e0); e0 = errors.length;
+  } else check('video', true, 'skipped: no clip (set GH_VIDEO)');
+
+  // 5. Overlays and compare cycle without errors.
+  for(const ov of ['1', '2']){ await page.click(`[data-ov="${ov}"]`); sane(`overlay ${ov}`, await stats(page)); await page.click(`[data-ov="${ov}"]`); }
+  for(let i=0; i<3; i++){ await page.click('#cmpBtn'); sane(`compare mode ${(i+1)%3}`, await stats(page)); }
+  noNewErrors('overlays', e0); e0 = errors.length;
+
+  // 6. Hue vs lum curve (HL): moves the picture, and the LUT bake carries it.
+  { await page.click('#chartBtn'); await page.click('#resetBtn');
+    const a = await stats(page);
+    await page.evaluate(() => { C.HL = [[0,.5],[.08,.85],[.35,.5],[.6,.2],[1,.5]]; bakeCurves(); dirty = true; commit(); });
+    const b = await stats(page);
+    check('hue-vs-lum curve changes the picture', diff(a, b) > .5, `Δ ${diff(a, b).toFixed(2)}`);
+    const err = await page.evaluate(() => { const K = 256, c = new Float32Array(K*4); let r = 5; const rnd = () => (r = (r*16807) % 2147483647) / 2147483647;
+      for(let i=0; i<K; i++) c.set([rnd(), rnd(), rnd(), 1], i*4);
+      const lut = buildLUT(65), sh = shade(c, K, 1); let e = 0;
+      for(let i=0; i<K; i++){ const v = sampleLUT(lut, 65, [c[i*4], c[i*4+1], c[i*4+2]]); for(let k=0; k<3; k++) e = Math.max(e, Math.abs(v[k] - sh[i*3+k])); }
+      return e; });
+    check('hue-vs-lum: 65-pt LUT matches shader', err < .03, `max ${err.toExponential(2)}`);
+    noNewErrors('hue-vs-lum', e0); e0 = errors.length; }
+
+  // 7. Stills gallery + wipe: grab (button and ⌘⌥G), click = wipe, double-click = apply grade, ⌥-click = delete, survives reload.
+  if(await page.locator('#grabStill').count()){
+    await page.evaluate(() => { localStorage.removeItem('ghStills'); while(stills.length) deleteStill(stills[0]); });
+    await page.click('#resetBtn');
+    const gradeA = await snap(page), leftA = await stats(page, 0, .4);
+    await page.click('#grabStill');
+    check('still grabbed (button)', await page.evaluate(() => stills.length === 1 && JSON.parse(localStorage.ghStills).length === 1));
+    await page.click('#modes [data-mode="base"]'); await page.click('#tools [data-go="exposure"]'); await slide(page, '#g-exp input[type=range]', 2);
+    const gradeB = await snap(page), leftB = await stats(page, 0, .4), rightB = await stats(page, .6, 1);
+    await page.keyboard.press('Meta+Alt+KeyG');
+    check('still grabbed (⌘⌥G)', await page.evaluate(() => stills.length === 2));
+    await page.locator('#stills .still').first().click();
+    await page.evaluate(() => { S.split = .5; dirty = true; });
+    const wipeL = await stats(page, 0, .4), wipeR = await stats(page, .6, 1);
+    check('click still = wipe on', await page.evaluate(() => stillSel && stillSel.id === 1 && S.cmp === 1) && /Wipe 1/.test(await page.textContent('#cmpBtn')));
+    check('wipe: left of line shows the still', diff(wipeL, leftA) < 3 && diff(wipeL, leftB) > 5, `Δ still ${diff(wipeL, leftA).toFixed(2)}, Δ live ${diff(wipeL, leftB).toFixed(2)}`);
+    check('wipe: right of line shows the live grade', diff(wipeR, rightB) < 3, `Δ ${diff(wipeR, rightB).toFixed(2)}`);
+    await page.locator('#stills .still').first().dblclick();
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('applied'), null, {timeout: 5000}).catch(() => {});
+    check('double-click still = its grade applied', (await snap(page)) === gradeA && gradeA !== gradeB);
+    await page.locator('#stills .still').first().click({modifiers: ['Alt']});
+    check('⌥-click still = deleted', await page.evaluate(() => stills.length === 1 && stills[0].id === 2 && JSON.parse(localStorage.ghStills).length === 1));
+    await page.reload(); await page.waitForFunction(() => typeof stills === 'object' && stills.length === 1, null, {timeout: 10000}).catch(() => {});
+    check('stills survive reload (localStorage ghStills)', await page.evaluate(() => stills.length === 1 && stills[0].id === 2));
+    await page.evaluate(() => { while(stills.length) deleteStill(stills[0]); localStorage.removeItem('ghStills'); });
+    noNewErrors('stills', e0); e0 = errors.length;
+  } else check('stills', true, 'skipped: no #grabStill');
+} catch(err){
+  check('e2e run', false, err.message.split('\n')[0]);
+} finally {
+  await browser.close(); server.close(); fs.rmSync(TMP, {recursive: true, force: true});
+}
+console.log(`\n${results.length - failed}/${results.length} passed${failed ? `, ${failed} FAILED` : ''}`);
+process.exit(failed ? 1 : 0);

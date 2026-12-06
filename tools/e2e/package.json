@@ -1,0 +1,13 @@
+{
+  "name": "grainhouse-e2e",
+  "version": "1.0.0",
+  "description": "Grainhouse browser e2e regression",
+  "scripts": {
+    "test": "node e2e.mjs"
+  },
+  "type": "commonjs",
+  "devDependencies": {
+    "playwright-core": "1.57"
+  },
+  "private": "true"
+}
