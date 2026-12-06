@@ -162,6 +162,8 @@ details[open] summary svg{transform:rotate(180deg)}
 .row>span{grid-area:l;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row>input[type=range]{grid-area:r}
 .row>.num{grid-area:n;justify-self:end;width:56px;background:none;border-color:transparent}
 .row>.num:hover,.row>.num:focus{border-color:var(--line2)}
+.row.mod>.num,.wheel.mod .wlab .num{color:var(--acc)} /* changed from default */
+.preset{width:24px;padding:0;justify-content:center;margin-right:8px;color:var(--t3)}.preset[disabled]{opacity:.3;pointer-events:none}
 .row span,.field span{color:var(--t2)}
 .field{display:grid;grid-template-columns:84px 1fr;gap:8px;align-items:center;height:32px}
 .field select.btn{width:100%}
@@ -179,7 +181,7 @@ input[type=range]:active::-webkit-slider-thumb{background:var(--acc)}
 input[type=range]::-moz-range-track{height:2px;background:rgba(237,237,237,.16)}
 input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;background:var(--t1);border:0}
 
-#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#toast{position:fixed;left:calc(50% - 160px);bottom:calc(var(--stripH,320px) + 48px);transform:translate(-50%,8px);background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 12px;opacity:0;transition:opacity .2s var(--ease),transform .2s var(--ease);white-space:pre-wrap;max-width:560px;font-size:12px;pointer-events:none;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #keys{position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,11,12,.6);z-index:30}
 #keys[hidden]{display:none}
@@ -198,6 +200,11 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 #stills button:hover{border-color:var(--t3);color:var(--t1)}
 #stills img{display:block;height:38px;width:auto}
 #stills .on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+/* [qualifier + window panel] owner: 44 */
+#qualP{position:absolute;top:12px;right:12px;width:300px;max-height:calc(100% - 64px);overflow-y:auto;background:rgba(20,20,22,.94);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font-size:12px}
+#qualP[hidden]{display:none}
+#qualP .qhead{display:flex;gap:6px;align-items:center;margin:6px 0 2px;color:var(--t2)}
+#qualP .qhead>span{flex:1}#qualP .qhead>label{flex:1;color:var(--t1)}
 </style>
 </head>
 <body>
@@ -270,6 +277,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <button class="tool noRes" data-go="fx" data-mode="final"><svg class="i"><use href="#i-spark"/></svg>Effects</button>
   <i class="tsep"></i>
   <button class="tool" id="cgBtn" title="Click and grade: press on the image and drag. Up and down brightens or darkens that tone, sideways changes its saturation (G)"><svg class="i"><use href="#i-pick"/></svg>Click &amp; grade</button>
+  <button class="tool" id="qualBtn" title="Qualifier and window: a secondary correction on part of the image (Q)">Qualify</button><!-- [qualifier, 44] -->
   <span class="spacer"></span>
   <select class="btn" id="pq" title="Preview quality. Export is always full resolution" aria-label="Preview quality"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select>
   <i class="tsep"></i>
@@ -290,6 +298,18 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <div id="hud" hidden></div>
     <span id="vtag" hidden>Original</span>
     <span class="mono readout" id="readout"></span>
+    <!-- [qualifier + window panel] owner: 44 -->
+    <section id="qualP" hidden aria-label="Qualifier and window">
+      <div class="qhead"><label><input type="checkbox" id="qOn"> Secondary</label>
+        <select class="btn" id="qView" title="Matte view (H cycles)"><option value="0">Image</option><option value="1">Highlight</option><option value="2">Matte</option></select>
+        <button class="tab" id="qPick" title="Click the image to centre the hue key on that colour">Pick</button>
+        <button class="tab" id="qReset" title="Reset the qualifier and window">Reset</button></div>
+      <div id="g-qual"></div>
+      <div class="qhead"><span>Window</span><select class="btn" id="qWin"><option value="0">None</option><option value="1">Inside circle</option><option value="2">Outside circle</option></select></div>
+      <div id="g-qwin"></div>
+      <div class="qhead"><span>Correction</span></div>
+      <div id="g-qadj"></div>
+    </section>
     <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
     <div id="drop">Drop an image, video, .cube or grade file</div>
   </div>
@@ -302,9 +322,10 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
         <button class="tab" data-k="G" style="--c:#4cc38a"><i class="dot"></i>G</button>
         <button class="tab" data-k="B" style="--c:#4c8dff"><i class="dot"></i>B</button>
         <i class="tabsep"></i>
-        <button class="tab" data-k="HH" title="Hue vs hue">Hue/Hue</button>
-        <button class="tab" data-k="HS" title="Hue vs saturation">Hue/Sat</button>
-        <button class="tab" data-k="LS" title="Luma vs saturation">Lum/Sat</button>
+        <button class="tab" data-k="HH" title="Hue vs hue">H/H</button>
+        <button class="tab" data-k="HS" title="Hue vs saturation">H/S</button>
+        <button class="tab" data-k="HL" title="Hue vs luminance">H/L</button>
+        <button class="tab" data-k="LS" title="Luma vs saturation">L/S</button>
       </div>
       <div class="cwrap"><canvas id="cc" tabindex="0" aria-label="Curve editor"></canvas></div>
       <div class="cfoot">
@@ -451,9 +472,9 @@ const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0
 const VIEW_KEYS = ['guide','cmp','split','wf']; // not part of the grade (no undo, not saved)
 const S = {...DEF};
 const pts = []; // point grades {h, w, dh, ds, dv, rgb}
-const CK = ['Y','R','G','B','HH','HS','LS'];
-const CDEF = {Y:[[0,0],[1,1]], R:[[0,0],[1,1]], G:[[0,0],[1,1]], B:[[0,0],[1,1]], HH:[[0,.5],[1,.5]], HS:[[0,.5],[1,.5]], LS:[[0,.5],[1,.5]]};
-const PERIODIC = {HH:1, HS:1};
+const CK = ['Y','R','G','B','HH','HS','LS','HL']; // HL = hue vs lum [44], curve texture row 7
+const CDEF = {Y:[[0,0],[1,1]], R:[[0,0],[1,1]], G:[[0,0],[1,1]], B:[[0,0],[1,1]], HH:[[0,.5],[1,.5]], HS:[[0,.5],[1,.5]], LS:[[0,.5],[1,.5]], HL:[[0,.5],[1,.5]]};
+const PERIODIC = {HH:1, HS:1, HL:1}; // hue wraps [HL: 44]
 let C = clone(CDEF);
 let dirty = true;
 
@@ -501,6 +522,39 @@ const FC = [[.02,[.13,.03,.3],'Crushed'], [.08,[.13,.1,.42],'Black'], [.15,[.1,.
   [.42,'g'], [.52,[.45,.55,.2],'18% grey'], [.55,[.55,.55,.55]], [.70,[.9,.55,.5],'Skin'], [.78,[.75,.75,.75]],
   [.86,[.9,.9,.9]], [.94,[.95,.92,.25],'Bright'], [.99,[1,.55,.1],'Near clip'], [2,[1,.12,.12],'Clipped']];
 const fcGrey = y => .2 + .6*y; // 20-42: grey ramp
+/* ---------- [qualifier + window GLSL] owner: 44 ----------
+   Spliced into FS at the Q_ markers. If the spliced shader fails to compile, the app compiles FS without it
+   (see the compile below), so a mistake here cannot break the main grade. Off by default (u_qOn = 0). */
+const Q_DECL = `
+uniform int u_qOn, u_qMatte, u_qWin;
+uniform vec4 u_qKey;     // hue centre (0-1), hue half-width (>= .5 = all hues), softness, -
+uniform vec4 u_qSL;      // saturation low, high; luma low, high
+uniform vec4 u_qWinR;    // window centre x, y and radius x, y in uv
+uniform float u_qFeather;
+uniform vec3 u_qAdj;     // exposure in stops, saturation gain, hue rotation in degrees
+float qM = 0.;           // the last mask, for the matte view
+float qMask(vec3 d){
+  d = clamp(d,0.,1.); vec3 h = rgb2hsv(d); float y = dot(d,LW), s = u_qKey.z + 1e-4;
+  float dh = abs(fract(h.x-u_qKey.x+.5)-.5);
+  float k = u_qKey.y >= .5 ? 1. : 1.-smoothstep(u_qKey.y, u_qKey.y+s, dh);
+  k *= smoothstep(u_qSL.x-s, u_qSL.x, h.y) * (1.-smoothstep(u_qSL.y, u_qSL.y+s, h.y));
+  k *= smoothstep(u_qSL.z-s, u_qSL.z, y) * (1.-smoothstep(u_qSL.w, u_qSL.w+s, y));
+  if(u_qWin>0){ float r = length((v_uv-u_qWinR.xy)/max(u_qWinR.zw, vec2(1e-4)));
+    float w = 1.-smoothstep(1.-u_qFeather, 1., r); k *= u_qWin==1 ? w : 1.-w; }
+  return clamp(k,0.,1.);
+}
+vec3 qApply(vec3 d){ // exposure in display linear, then saturation and hue in CbCr (luma kept), mixed by the mask
+  qM = qMask(d);
+  vec3 c = pow(pow(clamp(d,0.,1.), vec3(2.4))*exp2(u_qAdj.x), vec3(1./2.4));
+  float y = dot(c,LW); vec2 cc = vec2(dot(c,vec3(-.1146,-.3854,.5)), dot(c,vec3(.5,-.4542,-.0458)));
+  float a = radians(u_qAdj.z); cc = mat2(cos(a), sin(a), -sin(a), cos(a)) * cc * u_qAdj.y;
+  c = vec3(y + 1.5748*cc.y, y - .1873*cc.x - .4681*cc.y, y + 1.8556*cc.x);
+  return mix(d, c, qM);
+}
+`;
+const Q_APPLY = `if(u_qOn==1) d = qApply(d);`;
+const Q_VIEW = `if(u_qOn==1 && u_qMatte==1) d = mix(vec3(dot(d,LW)*.25), d, qM); else if(u_qOn==1 && u_qMatte==2) d = vec3(qM);`;
+/* ---------- end [qualifier + window GLSL] ---------- */
 const FS = `#version 300 es
 precision highp float; precision highp sampler2D; precision highp sampler3D;
 in vec2 v_uv; out vec4 o;
@@ -594,6 +648,7 @@ vec3 glow(vec3 lin){
   if(u_bloom>0.) lin = mix(lin, texture(u_blmTex,v_uv).rgb, u_bloom*.15);
   return lin;
 }
+/*Q_DECL*/
 vec3 grade(vec3 src){
   vec3 lin = glow(toLin(src)*exp2(u_exp));
   { // shadows / midtones / highlights exposure, weighted by stops from 18% grey (-6 to +3)
@@ -640,10 +695,14 @@ vec3 grade(vec3 src){
   }
   if(u_hueOn==1){
     d = clamp(d,0.,1.);
-    float y = dot(d,LW); vec3 h = rgb2hsv(d); float h0 = h.x;
+    float y = dot(d,LW); vec3 h = rgb2hsv(d); float h0 = h.x, s0 = h.y;
     h.x = fract(h0 + (curve(4,h0)-.5)*.5);                       // +-90 degrees
     h.y = clamp(h.y * 2.*curve(5,h0) * 2.*curve(6,y), 0., 1.);    // x0..x2 each
     d = hsv2rgb(h);
+    // [hue vs lum, 44] curve row 7: brightness of a hue, +-1 stop (display light) at the curve's edges. Scaling RGB keeps
+    // hue and saturation; greys (s0 < .05) are left alone and the effect ramps in by .25 saturation, like Resolve's Hue vs Lum.
+    d = pow(clamp(d,0.,1.), vec3(2.4)) * mix(1., exp2((curve(7,h0)-.5)*2.), smoothstep(.05,.25,s0));
+    d = pow(clamp(d,0.,1.), vec3(1./2.4));
   }
   for(int i=0;i<4;i++){
     if(i>=u_npts) break;
@@ -657,6 +716,7 @@ vec3 grade(vec3 src){
       d = hsv2rgb(h);
     }
   }
+  /*Q_APPLY*/
   return d;
 }
 
@@ -692,11 +752,11 @@ void main(){
       vec2 px = v_uv*u_res, sd = fract(u_seed*vec2(.1234,.4321))*vec2(997.,661.); // new pattern each video frame
       vec3 n = vec3(grainN(px/u_gPx.r+sd), grainN(px/u_gPx.g+sd+vec2(311.7,71.3)), grainN(px/u_gPx.b+sd+vec2(57.1,577.3)));
       n = .7*n + .3*grainN(px/u_gPx.g+sd+vec2(901.3,13.7));  // stacked layers share part of the pattern
-      n /= max(vec3(1.), 1./u_gPx);                        // grains smaller than a pixel average out
+      n /= sqrt(1. + 1./(u_gPx*u_gPx));                    // a pixel averages the grains it covers (Selwyn: RMS ~ 1/sqrt(area))
       vec3 l = pow(clamp(d,0.,1.), vec3(2.4));
       vec3 D = clamp(.03 + .6*log(max(l,1e-5)/.0007)/log(10.), .03, 2.2); // negative density, gamma 0.6
       float y = dot(clamp(d,0.,1.),LW);
-      vec3 sg = u_grain*.3*vec3(1.,1.,1.4)*sqrt(D)*(1.-.7*smoothstep(.7,1.,y)); // Selwyn: RMS ~ sqrt(D); print shoulder hides it
+      vec3 sg = u_grain*.28*vec3(1.,1.,1.4)*sqrt(D)*(1.-.7*smoothstep(.7,1.,y)); // Selwyn: RMS ~ sqrt(D); print shoulder hides it
       d = pow(l*exp2(sg*n/.6*3.3219), vec3(1./2.4)); // density noise back through the negative gamma to exposure
     }
   }
@@ -710,6 +770,7 @@ void main(){
   else if(u_guide==4){ vec3 h=rgb2hsv(d); if(abs(fract(h.x-u_iso.x+.5)-.5) > u_iso.y || h.y < .08) d = vec3(dot(d,LW)*.3); }
   else if(u_guide==5){ float m = clamp(hl(v_uv)*4., 0., 1.); d = mix(vec3(dot(d,LW)*.25), vec3(1.,.55,.25), m); }
   else if(u_dither>0.){ vec2 fc=gl_FragCoord.xy+u_seed; d += (hash(fc+3.1)-hash(fc+9.7))/255.; } // 1 LSB triangular dither against banding
+  /*Q_VIEW*/
   if(v_uv.x < u_split) d = u_wipe==1 ? texture(u_still, v_uv).rgb : src; // [stills/wipe, 44] left of the line: stored still or original
   if(u_split>0. && u_split<1. && abs(v_uv.x-u_split)*u_res.x < 1.) d = vec3(1.);
   o = vec4(d,1.);
@@ -719,7 +780,10 @@ function compile(type, src){ const s=gl.createShader(type); gl.shaderSource(s,sr
   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
 const prog = gl.createProgram();
 gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+let qualOK = true; // [qualifier, 44] compile with the qualifier spliced in; if that fails, without it
+{ let fs; try { fs = compile(gl.FRAGMENT_SHADER, FS.replace('/*Q_DECL*/', Q_DECL).replace('/*Q_APPLY*/', Q_APPLY).replace('/*Q_VIEW*/', Q_VIEW)); }
+  catch(err){ qualOK = false; console.warn('Qualifier shader disabled:', err.message); fs = compile(gl.FRAGMENT_SHADER, FS); }
+  gl.attachShader(prog, fs); }
 gl.linkProgram(prog);
 if(!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
 const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -755,7 +819,7 @@ function bakeCurves(){
   gl.bindTexture(gl.TEXTURE_2D, curveTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,CT,8,0,gl.RED,gl.FLOAT,data);
   curvesOn = ['Y','R','G','B'].some(k => !isDefCurve(k)) ? 1 : 0;
-  hueOn = ['HH','HS','LS'].some(k => !isDefCurve(k)) ? 1 : 0;
+  hueOn = ['HH','HS','LS','HL'].some(k => !isDefCurve(k)) ? 1 : 0;
   dirty = true; updateTabs();
 }
 
@@ -811,7 +875,7 @@ const stockCache = STOCKS.map(stockU);
 const FORMATS = [['Super 35', 24.89], ['Super 16', 12.52], ['Super 8', 5.79]];
 // Halation and bloom passes: the frame in scene linear at <= 540 rows, blurred on the GPU (separable Gaussian).
 let blurProg = null, GT = null;
-function glowTex(w, h, mip){ const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+function glowTex(w, h, mip){ const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t); // unit 7: keep the frame's units
   gl.texStorage2D(gl.TEXTURE_2D, mip ? 3 : 1, hasFloatRT ? gl.RGBA16F : gl.RGBA8, w, h);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   for(const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
@@ -874,6 +938,7 @@ function renderTo(fb, w, h, tex, o = {}){
   gl.uniform1i(L('u_npts'), o.noSec || off.skin ? 0 : pts.length);
   gl.uniform1i(L('u_spatial'), o.spatial ? 1 : 0); gl.uniform1i(L('u_guide'), o.guide || 0);
   stillBind(o.split > 0); // [stills/wipe, 44] unit 7
+  qualBind(o, w, h); // [qualifier, 44]
   gl.uniform1f(L('u_split'), o.split || 0); gl.uniform1f(L('u_seed'), o.seed || 0); gl.uniform1f(L('u_dither'), o.dither ? 1 : 0);
   gl.bindVertexArray(vao);
   if(o.spatial && (E.hal > 0 || E.bloom > 0)){ glowPass(w, h, E, tex); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0,0,w,h); }
@@ -1127,11 +1192,11 @@ function meterFromHist(){ if(!HIST) return; const h = HIST.Y; let n = 0; for(con
   meterSet('clip', 'Clipped', `${(clip*100).toFixed(1)}%`, clip > .01 ? 'warn' : '');
   meterSet('crush', 'Crushed', `${(crush*100).toFixed(1)}%`, crush > .02 ? 'warn' : '');
   const sk = HIST.skin, d = sk < 0 ? 0 : Math.round((sk - SKIN_IDEAL)*360);
-  meterSet('skin', 'Skin hue', sk < 0 ? '–' : `${Math.round(sk*360)}° <small>${d > 0 ? '+' : ''}${d}° vs line</small>`, sk < 0 ? '' : Math.abs(d) <= 4 ? 'ok' : 'warn'); }
+  meterSet('skin', 'Skin hue', sk < 0 ? '–' : `${Math.round(sk*360)}° <small>${d > 0 ? '+' : ''}${d}° vs target</small>`, sk < 0 ? '' : Math.abs(d) <= 4 ? 'ok' : 'warn'); }
 
 /* ---------- curve editor ---------- */
 const cc = $('#cc'), cx = cc.getContext('2d');
-const CCOL = {Y:'#ededed', R:'#e5484d', G:'#4cc38a', B:'#4c8dff', HH:'#ededed', HS:'#ededed', LS:'#ededed'};
+const CCOL = {Y:'#ededed', R:'#e5484d', G:'#4cc38a', B:'#4c8dff', HH:'#ededed', HS:'#ededed', HL:'#ededed', LS:'#ededed'};
 const PAD = 16;
 let ck = 'Y', sel = -1, cdrag = null, chover = null;
 function cgeom(){ const r = cc.getBoundingClientRect(); return {r, w:r.width, h:r.height, iw:r.width-2*PAD, ih:r.height-2*PAD}; }
@@ -1140,6 +1205,7 @@ const fromPx = (px,py,g) => [(px-PAD)/g.iw, (g.h-PAD-py)/g.ih];
 function fmtCurve(k, x, y){
   if(k === 'HH') { const s = (y-.5)*180; return `${Math.round(x*360)}°  →  ${s>=0?'+':''}${s.toFixed(1)}°`; }
   if(k === 'HS') return `${Math.round(x*360)}°  →  ×${(2*y).toFixed(3)}`;
+  if(k === 'HL'){ const s = (y-.5)*2; return `${Math.round(x*360)}°  →  ${s>=0?'+':''}${s.toFixed(2)} stop`; }
   if(k === 'LS') return `luma ${x.toFixed(3)}  →  ×${(2*y).toFixed(3)}`;
   return `${x.toFixed(4)}  →  ${y.toFixed(4)}`;
 }
@@ -1147,10 +1213,10 @@ function drawCurves(){
   const d = sizeCanvas(cc), g = cgeom(); cx.setTransform(d,0,0,d,0,0);
   cx.fillStyle = '#121214'; cx.fillRect(0,0,g.w,g.h);
   cx.fillStyle = '#0c0c0d'; cx.fillRect(PAD, PAD, g.iw, g.ih);
-  const tone = !(ck in {HH:1,HS:1,LS:1});
+  const tone = !(ck in {HH:1,HS:1,HL:1,LS:1});
   // histogram of the graded frame behind the curve
-  if(HIST && !(ck in {HH:1,HS:1})){
-    const hist = ck in {HH:1,HS:1} ? HIST.H : ck === 'LS' ? HIST.Y : HIST[ck];
+  if(HIST && !(ck in {HH:1,HS:1,HL:1})){
+    const hist = ck in {HH:1,HS:1,HL:1} ? HIST.H : ck === 'LS' ? HIST.Y : HIST[ck];
     // smoothed (8-bit sources leave a comb) and square-root scaled, so one flat patch does not flatten the rest
     const h = Float32Array.from(hist); for(let r=0; r<3; r++){ const t = h.slice(); for(let i=1; i<255; i++) h[i] = (t[i-1] + 2*t[i] + t[i+1])/4; }
     let mx = 1; for(let i=2; i<254; i++) mx = Math.max(mx, h[i]);
@@ -1448,13 +1514,13 @@ const sync = [];
 const TRACK = {exp:'linear-gradient(90deg,#222,#e8e8e8)', temp:'linear-gradient(90deg,#4c8dff,#f0c552)', tint:'linear-gradient(90deg,#4cc38a,#d16bd6)',
   sat:'linear-gradient(90deg,#8a8a8a,#e5484d 40%,#f0c552,#4cc38a,#4c8dff)'};
 function slider(box, key, label, min, max, step, dec = 2){
-  const row = document.createElement('div'); row.className = 'row';
+  const row = document.createElement('div'); row.className = 'row'; row.dataset.k = key;
   if(TRACK[key]) row.style.setProperty('--track', TRACK[key]);
   row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" aria-label="${label}"><input class="num" type="text" inputmode="decimal" spellcheck="false" aria-label="${label} value">`;
   const [rng, num] = row.querySelectorAll('input');
   const fmt = v => (min < 0 && v > 0 ? '+' : '') + v.toFixed(dec); // signed controls show their sign
-  const show = () => { rng.value = S[key]; num.value = fmt(S[key]); };
-  rng.oninput = () => { S[key] = +rng.value; num.value = fmt(S[key]); dirty = true; };
+  const show = () => { rng.value = S[key]; num.value = fmt(S[key]); row.classList.toggle('mod', Math.abs(S[key] - DEF[key]) > 1e-6); };
+  rng.oninput = () => { S[key] = +rng.value; show(); refreshMod(); dirty = true; };
   rng.onchange = commit;
   const set = v => { S[key] = clamp(v, min, max); show(); dirty = true; };
   row.ondblclick = e => { if(e.target !== num){ set(DEF[key]); commit(); } };
@@ -1478,7 +1544,7 @@ function wheel(id, label, ball, mmin, mmax){
   const box = document.createElement('div'); box.className = 'wheel';
   box.innerHTML = `<canvas aria-label="${label} wheel"></canvas><div class="wlab"><span>${label}</span><input class="num" type="text" inputmode="decimal" spellcheck="false" aria-label="${label} master"></div><div class="wrgb"></div>`;
   const cv = box.querySelector('canvas'), x2 = cv.getContext('2d'), num = box.querySelector('input'), rgbEl = box.querySelector('.wrgb');
-  const K = {x:id+'X', y:id+'Y', m:id+'M'};
+  const K = {x:id+'X', y:id+'Y', m:id+'M'}; box.dataset.k = [K.x, K.y, K.m].join(' ');
   const draw = () => {
     const d = sizeCanvas(cv), W = cv.width/d, c = W/2, R = W/2 - 8; if(R < 8) return; // hidden page: drawn when shown
     x2.setTransform(d,0,0,d,0,0); x2.clearRect(0,0,W,W);
@@ -1490,7 +1556,7 @@ function wheel(id, label, ball, mmin, mmax){
     x2.strokeStyle = 'rgba(237,237,237,.12)'; x2.beginPath(); x2.moveTo(c-R+4, c); x2.lineTo(c+R-4, c); x2.moveTo(c, c-R+4); x2.lineTo(c, c+R-4); x2.stroke();
     const px = c + S[K.x]*(R-6), py = c - S[K.y]*(R-6);
     x2.beginPath(); x2.arc(px, py, 5, 0, Math.PI*2); x2.fillStyle = '#ededed'; x2.fill(); x2.strokeStyle = '#0b0b0c'; x2.stroke();
-    num.value = S[K.m].toFixed(2);
+    num.value = S[K.m].toFixed(2); box.classList.toggle('mod', [K.x, K.y, K.m].some(k => Math.abs(S[k] - DEF[k]) > 1e-6));
     rgbEl.textContent = wheelRGB(S, id).map(v => (v >= 0 ? '+' : '') + v.toFixed(2)).join(' ');
   };
   const set = (k, v, lo, hi) => { S[k] = clamp(v, lo, hi); draw(); dirty = true; };
@@ -1587,6 +1653,17 @@ function syncView(){
   drawGuideBar();
 }
 function syncAll(){ hud(); sync.forEach(f => f()); for(const [k, s] of Object.entries(selects)) $(s).value = S[k]; syncView(); renderPts(); updateTabs(); syncPointFields(); }
+// Per-step reset: every control on the step's page goes back to its default (skin also drops its picked points).
+for(const [k, sel_] of Object.entries(selects)) $(sel_).dataset.k = k;
+const pageKeys = el => [...el.querySelectorAll('[data-k]')].flatMap(n => n.dataset.k.split(' ')).filter(k => k in DEF);
+const pageMod = el => pageKeys(el).some(k => S[k] !== DEF[k]) || (el.dataset.p === 'skin' && pts.length > 0);
+$$('.page .phead').forEach(h => { const pg = h.closest('.page'); if(!pageKeys(pg).length) return;
+  const b = document.createElement('button'); b.className = 'tab preset'; b.title = 'Reset this step'; b.setAttribute('aria-label', 'Reset this step');
+  b.innerHTML = '<svg class="i"><use href="#i-reset"/></svg>'; h.querySelector('.spacer').after(b);
+  b.onclick = () => { pageKeys(pg).forEach(k => S[k] = DEF[k]); if(pg.dataset.p === 'skin') pts.length = 0; syncAll(); dirty = true; commit(); }; });
+function refreshMod(){ $$('.wheel[data-k]').forEach(w => w.classList.toggle('mod', w.dataset.k.split(' ').some(k => Math.abs(S[k] - DEF[k]) > 1e-6)));
+  $$('.page').forEach(pg => { const b = pg.querySelector('.preset'); if(b) b.disabled = !pageMod(pg); }); }
+sync.push(refreshMod);
 $('#resetBtn').onclick = () => { const v = {}; VIEW_KEYS.forEach(k => v[k] = S[k]); Object.assign(S, DEF, v); pts.length = 0; C = clone(CDEF); sel = -1; bakeCurves(); syncAll(); dirty = true; commit(); status('Grade reset. ⌘Z brings it back'); };
 $('#cmpBtn').onclick = () => { S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; };
 // Overlay icons: each one also opens the curve that fixes what it shows.
@@ -1690,8 +1767,9 @@ function probe(R, G, B, fx){
   if(R === undefined) return;
   const c = [R,G,B].map(t => clamp(t,0,1)), Y = .2126*c[0]+.7152*c[1]+.0722*c[2], stops = Math.log2(Math.max(Math.pow(Y, 2.4), 1e-5)/.18);
   const [cb, cr] = cbcr(...c), ang = (Math.atan2(cr, cb)*180/Math.PI + 360) % 360, sat = Math.hypot(cb, cr);
-  const [scb, scr] = cbcr(...SKIN), sAng = (Math.atan2(scr, scb)*180/Math.PI + 360) % 360, dA = Math.round(((ang - sAng + 540) % 360) - 180);
-  const skin = sat > .02 && Math.abs(dA) < 30 ? `<b>skin ${Math.abs(dA) <= 3 ? 'on line' : (dA > 0 ? '+' : '') + dA + '°'}</b>` : '';
+  // skin offset in HSV hue, the same measure as the Frame readout and the skin overlay: + is yellower, - redder
+  const [hu, sa, va] = rgb2hsv(...c), dA = Math.round((hu - SKIN_IDEAL)*360), isSkin = hu > .015 && hu < .12 && sa > .12 && sa < .75 && va > .15;
+  const skin = isSkin ? `<b>skin ${Math.abs(dA) <= 3 ? 'on target' : (dA > 0 ? '+' : '') + dA + '° ' + (dA > 0 ? 'yellow' : 'red')}</b>` : '';
   $('#readout').innerHTML = `R ${c[0].toFixed(3)}  G ${c[1].toFixed(3)}  B ${c[2].toFixed(3)}<b>${Math.round(Y*100)} IRE</b><b>${stops >= 0 ? '+' : ''}${stops.toFixed(1)} st</b><b>${Math.round(ang)}°</b>${skin}`;
   const W = wp.width/dW, H = wp.height/dW, parade = S.wf === 'parade'; a.setTransform(dW,0,0,dW,0,0); a.strokeStyle = '#e0a446'; a.lineWidth = 1;
   const mark = (x, t) => { const y = Math.round((1-t)*(H-1))+.5; a.beginPath(); a.moveTo(x-6, y); a.lineTo(x+6, y); a.stroke(); };
@@ -2007,6 +2085,56 @@ addEventListener('keydown', e => { // runs after the main key handler
   else if(e.code === 'KeyB' && stillSel && S.cmp === 1) $('#cmpBtn span').textContent = `Wipe ${stillSel.id}`; });
 $('#cmpBtn').addEventListener('click', () => { if(stillSel && S.cmp === 1) $('#cmpBtn span').textContent = `Wipe ${stillSel.id}`; });
 loadStills();
+
+/* ---------- [qualifier + window] owner: 44 ----------
+   One secondary correction after the primary grade: an HSL key (hue, saturation, luma ranges with softness) times
+   an optional soft circle/ellipse window, then exposure, saturation and hue rotation inside the mask.
+   Not baked into LUT exports when a window is on (a window is spatial); the key alone is a colour function, so it is.
+   shortcut: window is placed with X/Y sliders, no on-image drag handle yet; add one when the panel is tested. */
+const QDEF = {qOn:0, qView:0, qHue:.06, qHueW:.5, qSoft:.05, qSatLo:0, qSatHi:1, qLumLo:0, qLumHi:1,
+  qWin:0, qX:.5, qY:.5, qR:.3, qAsp:1, qFeather:.4, qExp:0, qSat:1, qRot:0};
+Object.assign(DEF, QDEF); for(const k in QDEF) if(!(k in S)) S[k] = QDEF[k];
+VIEW_KEYS.push('qView'); // the matte view is not part of the grade
+function qualBind(o, w, h){
+  const win = o.data ? 0 : S.qWin|0, on = qualOK && S.qOn && !o.noQual && !(o.data && S.qWin);
+  gl.uniform1i(L('u_qOn'), on ? 1 : 0); gl.uniform1i(L('u_qWin'), win);
+  gl.uniform1i(L('u_qMatte'), on && 'guide' in o ? S.qView|0 : 0); // screen view only, never exports or scopes
+  gl.uniform4f(L('u_qKey'), S.qHue, S.qHueW, S.qSoft, 0); gl.uniform4f(L('u_qSL'), S.qSatLo, S.qSatHi, S.qLumLo, S.qLumHi);
+  gl.uniform4f(L('u_qWinR'), S.qX, S.qY, S.qR*(h/w)*S.qAsp, S.qR); gl.uniform1f(L('u_qFeather'), clamp(S.qFeather, .01, 1));
+  gl.uniform3f(L('u_qAdj'), S.qExp, S.qSat, S.qRot);
+}
+slider('#g-qual','qHue','Hue',0,1,.005,3); slider('#g-qual','qHueW','Hue width',0,.5,.005,3); slider('#g-qual','qSoft','Softness',0,.3,.005,3);
+slider('#g-qual','qSatLo','Sat low',0,1,.01); slider('#g-qual','qSatHi','Sat high',0,1,.01);
+slider('#g-qual','qLumLo','Luma low',0,1,.01); slider('#g-qual','qLumHi','Luma high',0,1,.01);
+slider('#g-qwin','qX','Centre X',0,1,.005,3); slider('#g-qwin','qY','Centre Y',0,1,.005,3);
+slider('#g-qwin','qR','Radius',.02,1.5,.005,3); slider('#g-qwin','qAsp','Aspect',.25,4,.01); slider('#g-qwin','qFeather','Feather',.01,1,.01);
+slider('#g-qadj','qExp','Exposure',-3,3,.01); slider('#g-qadj','qSat','Saturation',0,2,.01); slider('#g-qadj','qRot','Hue rotate',-60,60,.5,1);
+const qSync = () => { $('#qOn').checked = !!S.qOn; $('#qView').value = S.qView; $('#qWin').value = S.qWin;
+  $('#qualBtn').classList.toggle('on', !$('#qualP').hidden); };
+sync.push(qSync); qSync();
+$('#qOn').onchange = e => { S.qOn = e.target.checked ? 1 : 0; dirty = true; commit(); };
+$('#qView').onchange = e => { S.qView = +e.target.value; dirty = true; };
+$('#qWin').onchange = e => { S.qWin = +e.target.value; if(S.qWin) S.qOn = 1; qSync(); dirty = true; commit(); };
+$('#qReset').onclick = () => { Object.assign(S, QDEF); syncAll(); dirty = true; commit(); };
+const qualToggle = () => { $('#qualP').hidden = !$('#qualP').hidden; qSync(); };
+$('#qualBtn').onclick = qualToggle;
+let qPicking = false;
+$('#qPick').onclick = () => { qPicking = !qPicking; $('#qPick').classList.toggle('on', qPicking); status(qPicking ? 'Click the colour to key' : ''); };
+cv.addEventListener('pointerdown', e => { // capture phase: a pick click must not also start a split drag or point grade
+  if(!qPicking) return; e.stopImmediatePropagation(); e.preventDefault();
+  const [r, g, b] = pixelAt(e, {noQual:true}), mx = Math.max(r,g,b), mn = Math.min(r,g,b), d = mx-mn;
+  let hh = 0; if(d > 1e-6) hh = mx === r ? ((g-b)/d)/6 : mx === g ? ((b-r)/d+2)/6 : ((r-g)/d+4)/6;
+  const y = .2126*r+.7152*g+.0722*b, s = mx > 0 ? d/mx : 0;
+  Object.assign(S, {qOn:1, qHue:(hh+1)%1, qHueW:.06, qSatLo:clamp(s-.25,0,1), qSatHi:clamp(s+.25,0,1), qLumLo:clamp(y-.3,0,1), qLumHi:clamp(y+.3,0,1)});
+  if(!S.qView) S.qView = 1; qPicking = false; $('#qPick').classList.remove('on');
+  syncAll(); dirty = true; commit(); status(`Keyed hue ${Math.round(S.qHue*360)}°. Widen with Hue width and Softness`);
+}, true);
+addEventListener('keydown', e => {
+  const t = e.target; if((t.tagName === 'INPUT' && t.type !== 'range') || t.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if(e.code === 'KeyQ' && !e.shiftKey) qualToggle();
+  else if(e.code === 'KeyH' && e.shiftKey && !$('#qualP').hidden){ S.qView = (S.qView+1) % 3; qSync(); dirty = true; } // Resolve: Shift+H highlight
+});
+if(!qualOK) $('#qualBtn').title += ' (unavailable: shader did not compile, see console)';
 
 /* ---------- self-test ---------- */
 function sampleLUT(lut, N, c){
