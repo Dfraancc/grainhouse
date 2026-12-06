@@ -126,6 +126,8 @@ body.dragging #drop{display:flex}
 .sc.sq{flex:none;height:100%;aspect-ratio:1}
 #scHi{flex:.9}
 .sc canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:4px;background:#0b0b0c;display:block}
+.sc canvas.probe{background:none;pointer-events:none}
+#vtag{position:absolute;left:24px;top:24px;font:500 11px var(--mono);color:#141415;background:var(--t1);border-radius:4px;padding:2px 6px;pointer-events:none}#vtag[hidden]{display:none}
 .sc::after{content:attr(data-l);position:absolute;right:8px;top:6px;font:11px var(--mono);color:var(--t3);pointer-events:none}
 
 /* inspector */
@@ -181,10 +183,21 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #keys{position:fixed;inset:0;display:grid;place-items:center;background:rgba(11,11,12,.6);z-index:30}
 #keys[hidden]{display:none}
+#meter{padding:12px 16px 16px;border-bottom:1px solid var(--line)}#meter h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--t3)}
+#meterL{margin:0;display:grid;grid-template-columns:1fr auto;column-gap:12px}#meterL dt{color:var(--t2);line-height:24px}#meterL dd{margin:0;font:12px/24px var(--mono);font-variant-numeric:tabular-nums;text-align:right;color:var(--t1)}
+#meterL dd.warn{color:#ff8a80}#meterL dd.ok{color:#8fd19e}#meterL dd small{color:var(--t3);font-size:11px;margin-left:6px}
 #keys>div{background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:20px 24px;columns:2;column-gap:40px;width:640px;box-shadow:0 16px 48px rgba(0,0,0,.5)}
 #keys h4{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--t3);break-after:avoid}
 #keys dl{margin:0 0 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;break-inside:avoid}
 #keys dt{display:flex;gap:4px;justify-content:flex-end;min-width:96px}#keys dd{margin:0;color:var(--t2)}
+</style>
+<style>/* ---------- [stills gallery + wipe] owner: 44 ---------- */
+#stills{position:absolute;left:12px;bottom:8px;display:flex;gap:6px;align-items:flex-end;max-width:calc(100% - 300px);overflow-x:auto}
+#stills button{flex:none;height:40px;padding:0;border:1px solid var(--line2);border-radius:4px;background:rgba(20,20,22,.88);color:var(--t2);font:11px -apple-system,system-ui,sans-serif;cursor:pointer;overflow:hidden}
+#stills .grab{padding:0 10px}
+#stills button:hover{border-color:var(--t3);color:var(--t1)}
+#stills img{display:block;height:38px;width:auto}
+#stills .on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 </style>
 </head>
 <body>
@@ -275,7 +288,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <canvas id="gbar" hidden aria-label="False colour scale"></canvas>
     <div id="skinKey" hidden><i style="--c:#33d94d">Too green</i><i style="--c:#ffd11a">Ideal skin</i><i style="--c:#ff33cc">Too red</i></div>
     <div id="hud" hidden></div>
+    <span id="vtag" hidden>Original</span>
     <span class="mono readout" id="readout"></span>
+    <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
     <div id="drop">Drop an image, video, .cube or grade file</div>
   </div>
   <div id="strip">
@@ -306,13 +321,14 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
         <span class="shint" id="shint"></span>
       </div>
       <div class="srow">
-        <div class="sc" id="scWf"><canvas id="wf"></canvas></div>
-        <div class="sc sq" id="scVs" data-l="Vector"><canvas id="vs"></canvas></div>
+        <div class="sc" id="scWf"><canvas id="wf"></canvas><canvas class="probe" id="wfP"></canvas></div>
+        <div class="sc sq" id="scVs" data-l="Vector 1×" title="Click to zoom 2×"><canvas id="vs"></canvas><canvas class="probe" id="vsP"></canvas></div>
         <div class="sc" id="scHi" data-l="Histogram"><canvas id="hist"></canvas></div>
       </div>
     </section>
   </div>
 <aside>
+  <section id="meter" aria-label="Live readout"><h4>Frame</h4><dl id="meterL"></dl></section>
   <section class="page" data-p="convert" hidden>
     <div class="phead"><h3>Convert to Rec.709</h3><span class="spacer"></span><button class="tab" data-go="exposure" title="Next step: Exposure">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="convert" checked><i></i></label></div>
     <div class="field"><span>From</span><select class="btn" id="input"></select></div>
@@ -367,11 +383,11 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <h4>File</h4>
   <dl><dt><kbd>⌘</kbd><kbd>O</kbd></dt><dd>Open image or video</dd><dt><kbd>⌘</kbd><kbd>E</kbd></dt><dd>Export LUT, 65 point</dd><dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd></dl>
   <h4>Viewer</h4>
-  <dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>B</kbd></dt><dd>Compare: split, original</dd><dt><kbd>Z</kbd></dt><dd>False colour on or off</dd><dt><kbd>⇧</kbd><kbd>S</kbd></dt><dd>Show or hide scopes</dd><dt><kbd>⇧</kbd><kbd>W</kbd></dt><dd>Waveform or parade</dd><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Go to step</dd></dl>
+  <dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>B</kbd></dt><dd>Compare: split, original</dd><dt><kbd>Z</kbd></dt><dd>False colour on or off</dd><dt><kbd>⇧</kbd><kbd>S</kbd></dt><dd>Show or hide scopes</dd><dt><kbd>⇧</kbd><kbd>W</kbd></dt><dd>Waveform or parade</dd><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Go to step</dd><dt><kbd>⇧</kbd><kbd>D</kbd></dt><dd>Bypass the grade</dd><dt>Hold <kbd>\</kbd></dt><dd>Peek at the original</dd></dl>
   <h4>Drag on the image</h4>
   <dl><dt><kbd>E</kbd></dt><dd>Exposure, shadows, mids, highs</dd><dt><kbd>T</kbd></dt><dd>Warmth, tint</dd><dt><kbd>C</kbd></dt><dd>Contrast, pivot</dd><dt><kbd>S</kbd></dt><dd>Saturation by range</dd><dt><kbd>D</kbd></dt><dd>Film density</dd><dt><kbd>W</kbd></dt><dd>Midtone, offset wheel</dd><dt><kbd>G</kbd></dt><dd>Click and grade</dd><dt><kbd>U</kbd></dt><dd>Pick a colour</dd><dt><kbd>⌥</kbd> click</dt><dd>Add that tone to the curve</dd><dt><kbd>Esc</kbd></dt><dd>Drop the tool</dd></dl>
   <h4>Values and curves</h4>
-  <dl><dt>Drag number</dt><dd>Scrub, <kbd>⇧</kbd> fine</dd><dt>Scroll</dt><dd>Nudge, <kbd>⇧</kbd> ×10, <kbd>⌥</kbd> ×0.1</dd><dt>Double-click</dt><dd>Reset to default</dd><dt><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move curve point, <kbd>⇧</kbd> ×10</dd><dt><kbd>⌫</kbd></dt><dd>Delete curve point</dd></dl>
+  <dl><dt>Drag number</dt><dd>Scrub, <kbd>⇧</kbd> fine, <kbd>⌘</kbd> coarse</dd><dt><kbd>↑</kbd><kbd>↓</kbd> in a number</dt><dd>Step, <kbd>⇧</kbd> ×10</dd><dt>Click vectorscope</dt><dd>Zoom 2×</dd><dt>Scroll</dt><dd>Nudge, <kbd>⇧</kbd> ×10, <kbd>⌥</kbd> ×0.1</dd><dt>Double-click</dt><dd>Reset to default</dd><dt><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move curve point, <kbd>⇧</kbd> ×10</dd><dt><kbd>⌫</kbd></dt><dd>Delete curve point</dd></dl>
 </div></div>
 
 <script>
@@ -431,7 +447,7 @@ function status(t, ms = 3500){ const el = $('#toast'); el.textContent = t; el.cl
 
 /* ---------- state ---------- */
 const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0, skinHue:123, skinRot:0, skinSat:1, tone:0, contrast:1, pivot:.5, sat:1, satS:1, satM:1, satH:1, density:0, lutLuma:1, lutColor:1, liftX:0, liftY:0, liftM:0, gamX:0, gamY:0, gamM:0, gainX:0, gainY:0, gainM:0, offX:0, offY:0, offM:0, look:-1, lookAmt:1, off:{},
-             lutMix:1, lutSat:1, lutCon:1, grain:0, hal:0, vig:0, bloom:0, guide:0, cmp:0, split:0.5, wf:'luma'};
+             lutMix:1, lutSat:1, lutCon:1, grain:0, hal:0, vig:0, bloom:0, fmt:0, grainSize:1, ppR:0, ppG:0, ppB:0, guide:0, cmp:0, split:0.5, wf:'luma'};
 const VIEW_KEYS = ['guide','cmp','split','wf']; // not part of the grade (no undo, not saved)
 const S = {...DEF};
 const pts = []; // point grades {h, w, dh, ds, dv, rgb}
@@ -496,7 +512,8 @@ uniform float u_shExp, u_midExp, u_hiExp, u_pivot, u_satS, u_satM, u_satH, u_den
 uniform vec2 u_iso; // hue and width isolated by overlay 4
 uniform float u_exp, u_temp, u_tint, u_tone, u_contrast, u_sat, u_lookAmt, u_lutMix, u_lutN, u_skinHue, u_skinRot, u_skinSat;
 uniform float u_grain, u_hal, u_vig, u_seed, u_split, u_dither, u_bloom, u_lutSat, u_lutCon;
-uniform sampler2D u_halTex, u_blmTex; uniform int u_pass; uniform float u_grainSize;
+uniform sampler2D u_still; uniform int u_wipe; // [stills/wipe, 44]
+uniform sampler2D u_hal1, u_hal2, u_hal3, u_blmTex; uniform int u_pass; uniform vec3 u_halS, u_gPx, u_pp;
 uniform mat3 u_fM; uniform vec3 u_fG, u_fO, u_fB, u_fW; // film stock: log-exposure matrix, per-channel slope, offset, black, white
 uniform vec2 u_res;
 uniform vec3 u_pts[4]; // hue, width, -
@@ -567,8 +584,18 @@ vec3 filmLook(vec3 d){
 
 // ACES 2.0 SDR tone scale (100 nit peak): 18% grey to 10%, smooth shoulder. Output is display linear.
 float aces2(float x){ float f = 1.0471038*pow(max(x,0.)/(max(x,0.)+.9198583), 1.15); return f*f/(f+.04); }
+// Halation and bloom, in scene linear before the tone curve, energy-preserving (flat areas stay the same).
+// u_hal1..3: the frame blurred by 1, 2, 3 base reflections (sigma 65 um * sqrt(k), each half the last);
+// u_halS: strength per channel (red layer is exposed most, blue not at all). u_blmTex: wide lens glare.
+vec3 glow(vec3 lin){
+  if(u_spatial!=1) return lin;
+  if(u_hal>0.){ vec3 H = (texture(u_hal1,v_uv).rgb + .5*texture(u_hal2,v_uv).rgb + .25*texture(u_hal3,v_uv).rgb)/1.75;
+    lin = (lin + u_halS*H)/(1.+u_halS); }
+  if(u_bloom>0.) lin = mix(lin, texture(u_blmTex,v_uv).rgb, u_bloom*.15);
+  return lin;
+}
 vec3 grade(vec3 src){
-  vec3 lin = toLin(src)*exp2(u_exp);
+  vec3 lin = glow(toLin(src)*exp2(u_exp));
   { // shadows / midtones / highlights exposure, weighted by stops from 18% grey (-6 to +3)
     float t = clamp((log2(max(dot(lin,LW), 1e-6)/.18)+6.)/9., 0., 1.);
     lin *= exp2(u_shExp*(1.-t)*(1.-t) + u_midExp*2.*t*(1.-t) + u_hiExp*t*t); }
@@ -600,6 +627,7 @@ vec3 grade(vec3 src){
     d = clamp(d,0.,1.); float s = max(d.r,max(d.g,d.b)) - min(d.r,min(d.g,d.b));
     d *= 1. - u_density*.5*s; d = mix(vec3(dot(d,LW)), d, 1. + u_density*.35*s); }
   d = clamp(d,0.,1.);
+  if(u_pp != vec3(1.)) d = pow(pow(max(d,0.),vec3(2.4))*u_pp, vec3(1./2.4)); // printer points: print exposure per channel
   if(u_lookAmt>0.) d = mix(d, filmLook(d), u_lookAmt);
   if(u_lutMix>0.){ float N=u_lutN; vec3 l = texture(u_lut, d*(N-1.)/N+.5/N).rgb;
     l = (l-.5)*u_lutCon+.5; l = mix(vec3(dot(l,LW)), l, u_lutSat); // the LUT's own contrast and saturation
@@ -643,25 +671,34 @@ vec3 falseColor(float y){
   return vec3(1.);
 }
 
+float vnoise(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); // smooth cells: soft dye clouds, not sharp pixels
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x), f.y)-.5; }
+float grainN(vec2 p){ return vnoise(p) + .5*vnoise(p*1.97+vec2(41.7,13.1)); } // two octaves: clumps of grains
+
 void main(){
+  if(u_pass==1){ // glow source: scene linear at the reduced size, 4 taps against aliasing
+    vec3 s = vec3(0.);
+    for(int i=0;i<4;i++){ vec2 q = vec2(float(i&1), float(i>>1))*2.-1.;
+      vec3 l = toLin(texture(u_src, v_uv+q*.25/u_res).rgb)*exp2(u_exp);
+      if(u_input==0) l *= 1.+2.*smoothstep(.85,1.,max(l.r,max(l.g,l.b))); // clipped display white: rebuild ~1.6 EV of highlight
+      s += l; }
+    o = vec4(min(s*.25, 64.), 1.); return;
+  }
   vec3 src = texture(u_src, v_uv).rgb;
   vec3 d = grade(src);
   if(u_spatial==1){
-    if(u_hal>0.){
-      float g=0.; vec2 asp=vec2(u_res.y/u_res.x,1.);
-      for(int i=0;i<12;i++){ float a=float(i)*.5236; vec2 dir=vec2(cos(a),sin(a))*asp;
-        g += hl(v_uv+dir*.008) + hl(v_uv+dir*.02); }
-      d += u_hal*(g/24.)*vec3(1.,.32,.12)*2.;
-    }
-    if(u_bloom>0.){ // wide soft glow around highlights
-      float b=0.; vec2 asp=vec2(u_res.y/u_res.x,1.);
-      for(int i=0;i<12;i++){ float a=float(i)*.5236+.26; vec2 dir=vec2(cos(a),sin(a))*asp;
-        b += hl(v_uv+dir*.025) + hl(v_uv+dir*.06) + hl(v_uv+dir*.11); }
-      d += u_bloom*(b/36.)*vec3(1.,.96,.9)*2.5;
-    }
     if(u_vig>0.){ vec2 q=(v_uv-.5)*vec2(u_res.x/u_res.y,1.); d *= mix(1., smoothstep(1.1,.25,length(q)), u_vig); }
-    if(u_grain>0.){ vec2 fc=gl_FragCoord.xy+u_seed; float n=hash(fc)+hash(fc+17.3)-1.; float y=dot(d,LW);
-      d += u_grain*.09*n*(4.*y*(1.-y)+.15); }
+    if(u_grain>0.){ // grain in negative density, on a lattice in image pixels sized in um on the chosen film format
+      vec2 px = v_uv*u_res, sd = fract(u_seed*vec2(.1234,.4321))*vec2(997.,661.); // new pattern each video frame
+      vec3 n = vec3(grainN(px/u_gPx.r+sd), grainN(px/u_gPx.g+sd+vec2(311.7,71.3)), grainN(px/u_gPx.b+sd+vec2(57.1,577.3)));
+      n = .7*n + .3*grainN(px/u_gPx.g+sd+vec2(901.3,13.7));  // stacked layers share part of the pattern
+      n /= max(vec3(1.), 1./u_gPx);                        // grains smaller than a pixel average out
+      vec3 l = pow(clamp(d,0.,1.), vec3(2.4));
+      vec3 D = clamp(.03 + .6*log(max(l,1e-5)/.0007)/log(10.), .03, 2.2); // negative density, gamma 0.6
+      float y = dot(clamp(d,0.,1.),LW);
+      vec3 sg = u_grain*.3*vec3(1.,1.,1.4)*sqrt(D)*(1.-.7*smoothstep(.7,1.,y)); // Selwyn: RMS ~ sqrt(D); print shoulder hides it
+      d = pow(l*exp2(sg*n/.6*3.3219), vec3(1./2.4)); // density noise back through the negative gamma to exposure
+    }
   }
   d = clamp(d,0.,1.);
   if(u_guide==1) d = falseColor(dot(d,LW));
@@ -673,7 +710,7 @@ void main(){
   else if(u_guide==4){ vec3 h=rgb2hsv(d); if(abs(fract(h.x-u_iso.x+.5)-.5) > u_iso.y || h.y < .08) d = vec3(dot(d,LW)*.3); }
   else if(u_guide==5){ float m = clamp(hl(v_uv)*4., 0., 1.); d = mix(vec3(dot(d,LW)*.25), vec3(1.,.55,.25), m); }
   else if(u_dither>0.){ vec2 fc=gl_FragCoord.xy+u_seed; d += (hash(fc+3.1)-hash(fc+9.7))/255.; } // 1 LSB triangular dither against banding
-  if(v_uv.x < u_split) d = src;
+  if(v_uv.x < u_split) d = u_wipe==1 ? texture(u_still, v_uv).rgb : src; // [stills/wipe, 44] left of the line: stored still or original
   if(u_split>0. && u_split<1. && abs(v_uv.x-u_split)*u_res.x < 1.) d = vec3(1.);
   o = vec4(d,1.);
 }`;
@@ -724,7 +761,7 @@ function bakeCurves(){
 
 /* ---------- render ---------- */
 // Controls of each page; a page switched off renders with these at their defaults.
-const PAGE_KEYS = {convert:['input','tone'], exposure:['exp','shExp','midExp','hiExp'], skin:['temp','tint','skinHue','skinRot','skinSat'], colour:['contrast','pivot','sat','satS','satM','satH','liftX','liftY','liftM','gamX','gamY','gamM','gainX','gainY','gainM','offX','offY','offM'], look:['look','density'], fx:['grain','hal','vig','bloom']};
+const PAGE_KEYS = {convert:['input','tone'], exposure:['exp','shExp','midExp','hiExp'], skin:['temp','tint','skinHue','skinRot','skinSat'], colour:['contrast','pivot','sat','satS','satM','satH','liftX','liftY','liftM','gamX','gamY','gamM','gainX','gainY','gainM','offX','offY','offM'], look:['look','density','ppR','ppG','ppB'], fx:['grain','hal','vig','bloom','fmt','grainSize']};
 function effective(){
   const e = {...S}, off = S.off || {};
   for(const [p, ks] of Object.entries(PAGE_KEYS)) if(off[p]) for(const k of ks) e[k] = DEF[k];
@@ -742,6 +779,72 @@ function wheelsJS(rgb, E){ // the shader's primaries in JS, for the self-test
   const L = wheelRGB(E,'lift'), G = wheelRGB(E,'gam'), K = wheelRGB(E,'gain'), O = wheelRGB(E,'off');
   return rgb.map((v, i) => { v += O[i]; v = v + L[i]*(1-v); return Math.pow(Math.max(v*(1+K[i]), 0), Math.exp(-G[i])); });
 }
+// Film stocks for filmLook() in the shader: [name, slope per layer, display value of 18% grey per layer,
+// print black, paper white, saturation in log exposure, optional luma weights (B&W)]. Different slopes
+// and greys per layer give the crossover; the matrix (rows sum to 1) gives dye saturation.
+const STOCKS = [
+  ['Cine Neg 500T + print', [.78,.75,.72], [.475,.465,.455], [.012,.022,.035], [.975,.955,.9], 1.08],
+  ['Cine Neg 250D + print', [.76,.75,.73], [.48,.47,.465], [.015,.02,.025], [.975,.965,.93], 1.05],
+  ['Cine Neg 50D + print', [.84,.83,.82], [.47,.47,.468], [.008,.01,.014], [.98,.975,.96], 1.12],
+  ['Portrait 400', [.62,.62,.6], [.5,.485,.465], [.035,.032,.034], [.985,.965,.925], .92],
+  ['Consumer 200', [.74,.72,.68], [.505,.485,.44], [.03,.025,.018], [.995,.965,.84], 1.15],
+  ['Low Contrast Cine', [.58,.6,.58], [.465,.48,.47], [.03,.05,.05], [.95,.96,.94], .8],
+  ['Slide 100', [.98,.97,1.02], [.45,.45,.462], [.005,.006,.012], [.98,.98,.995], 1.3],
+  ['Bleach Bypass', [1,1,1], [.47,.47,.47], [.012,.012,.012], [.97,.97,.95], .45],
+  ['Cross Process', [.95,.85,.55], [.5,.52,.42], [.02,.04,.12], [1,.98,.8], 1.2],
+  ['Sodium Night', [.72,.72,.66], [.48,.47,.43], [0,.035,.05], [1,.93,.78], .95],
+  ['B&W 400', [.85,.85,.85], [.47,.47,.47], [.02,.02,.02], [.96,.96,.96], 0, [.3,.59,.11]],
+  ['Faded Print', [.5,.5,.5], [.5,.49,.49], [.08,.06,.09], [.94,.93,.87], .85],
+];
+const sigm = (g, t, o) => 1/(1+Math.exp(-g*(t+o)));
+function stockU(st){ // offsets that put 18% grey (t = 0) at the stock's grey, by bisection; matrix row-major
+  const [, G, M, B, W, s, w = [.2126,.7152,.0722]] = st;
+  const O = G.map((g, c) => { let lo = -8, hi = 8;
+    for(let i=0; i<50; i++){ const o = (lo+hi)/2, a = sigm(g,-10,o), b = sigm(g,2.474,o);
+      (B[c] + (W[c]-B[c])*(sigm(g,0,o)-a)/(b-a) < M[c]) ? lo = o : hi = o; }
+    return (lo+hi)/2; });
+  const mat = [0,1,2].flatMap(r => [0,1,2].map(c => (1-s)*w[c] + (r === c ? s : 0)));
+  return {G, O, B, W, mat};
+}
+const stockCache = STOCKS.map(stockU);
+// Film formats: gate width in mm. Grain and halation are sized in um on the negative, so they follow the format.
+const FORMATS = [['Super 35', 24.89], ['Super 16', 12.52], ['Super 8', 5.79]];
+// Halation and bloom passes: the frame in scene linear at <= 540 rows, blurred on the GPU (separable Gaussian).
+let blurProg = null, GT = null;
+function glowTex(w, h, mip){ const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texStorage2D(gl.TEXTURE_2D, mip ? 3 : 1, hasFloatRT ? gl.RGBA16F : gl.RGBA8, w, h);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  for(const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+  return {t, fb: target(t), w, h}; }
+function blur(src, dst, sx, sy, lod){ // sigma in uv (x, y); 25 taps, 4 per sigma
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb); gl.viewport(0, 0, dst.w, dst.h); gl.useProgram(blurProg);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t); gl.uniform1i(gl.getUniformLocation(blurProg,'u_t'), 0);
+  gl.uniform2f(gl.getUniformLocation(blurProg,'u_step'), sx/4, sy/4); gl.uniform1f(gl.getUniformLocation(blurProg,'u_lod'), lod);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+function glowPass(w, h, E, tex){ // prog is bound with the frame's uniforms; leaves halation in units 3-5, bloom in 6
+  blurProg = blurProg || mkProg(VS, `#version 300 es
+precision highp float; in vec2 v_uv; out vec4 o; uniform sampler2D u_t; uniform vec2 u_step; uniform float u_lod;
+void main(){ vec3 s = vec3(0.); float W = 0.;
+  for(int i=-12;i<=12;i++){ float w = exp(-float(i*i)/32.); s += w*textureLod(u_t, v_uv+u_step*float(i), u_lod).rgb; W += w; }
+  o = vec4(s/W, 1.); }`);
+  const hh = Math.min(540, h), ww = Math.max(1, Math.round(w*hh/h)), bw = Math.max(1, ww >> 2), bh = Math.max(1, hh >> 2);
+  if(!GT || GT.w !== ww || GT.h !== hh){
+    if(GT) for(const k of ['E','X','H1','H2','H3','BX','B']){ gl.deleteTexture(GT[k].t); gl.deleteFramebuffer(GT[k].fb); }
+    GT = {w:ww, h:hh, E:glowTex(ww,hh,1), X:glowTex(ww,hh), H1:glowTex(ww,hh), H2:glowTex(ww,hh), H3:glowTex(ww,hh), BX:glowTex(bw,bh), B:glowTex(bw,bh)};
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, GT.E.fb); gl.viewport(0, 0, ww, hh);
+  gl.uniform1i(L('u_pass'), 1); gl.uniform2f(L('u_res'), ww, hh); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, GT.E.t); gl.generateMipmap(gl.TEXTURE_2D);
+  const asp = w/h;
+  if(E.hal > 0){ // base reflections: each bounce blurs the last again, so sigma grows as sqrt(k)
+    const sx = .065/FORMATS[E.fmt][1]; let s = GT.E;
+    for(const k of ['H1','H2','H3']){ blur(s, GT.X, sx, 0, 0); blur(GT.X, GT[k], 0, sx*asp, 0); s = GT[k]; }
+  }
+  if(E.bloom > 0){ blur(GT.E, GT.BX, .03/asp, 0, 2); blur(GT.BX, GT.B, 0, .03, 0); } // lens glare, 3% of the height
+  gl.useProgram(prog); gl.uniform1i(L('u_pass'), 0);
+  ['H1','H2','H3','B'].forEach((k, i) => { gl.activeTexture(gl.TEXTURE3+i); gl.bindTexture(gl.TEXTURE_2D, GT[k].t); });
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); // blur() used unit 0
+}
 function renderTo(fb, w, h, tex, o = {}){
   const E = effective(), off = S.off || {};
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0,0,w,h); gl.useProgram(prog);
@@ -750,7 +853,14 @@ function renderTo(fb, w, h, tex, o = {}){
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, curveTex); gl.uniform1i(L('u_curves'),2);
   const pr = PROFILES[E.input] || PROFILES[0];
   gl.uniform1i(L('u_input'), pr[1]); gl.uniform1i(L('u_legal'), o.data ? 0 : E.legal); gl.uniformMatrix3fv(L('u_gamut'), false, pr[3]);
-  gl.uniform1i(L('u_look'), Math.max(0, E.look));
+  { const st = stockCache[Math.max(0, E.look)] || stockCache[0]; // film stock, printer points (1 point = 0.025 log E)
+    gl.uniformMatrix3fv(L('u_fM'), true, st.mat); gl.uniform3fv(L('u_fG'), st.G); gl.uniform3fv(L('u_fO'), st.O);
+    gl.uniform3fv(L('u_fB'), st.B); gl.uniform3fv(L('u_fW'), st.W);
+    gl.uniform3fv(L('u_pp'), [E.ppR, E.ppG, E.ppB].map(p => Math.pow(10, .025*p)));
+    const um = FORMATS[E.fmt][1]*1000/w; // um of negative per output pixel; grain clumps ~13 um, blue layer 2x
+    gl.uniform3fv(L('u_gPx'), [13, 13, 26].map(v => Math.max(v*E.grainSize/um, .05)));
+    gl.uniform3fv(L('u_halS'), [.2, .06, 0].map(v => v*E.hal)); // at 0.25: R 5%, G 1.5%, B 0 (Vision3 with rem-jet)
+    ['u_hal1','u_hal2','u_hal3','u_blmTex'].forEach((n, i) => gl.uniform1i(L(n), 3+i)); gl.uniform1i(L('u_pass'), 0); }
   for(const k of ['exp','shExp','midExp','hiExp','temp','tint','skinHue','skinRot','skinSat','tone','contrast','pivot','sat','satS','satM','satH','density','grain','hal','vig','bloom','lutSat','lutCon','lutLuma','lutColor']) gl.uniform1f(L('u_'+k), E[k]);
   const ip = pts[pts.length-1]; gl.uniform2f(L('u_iso'), ip ? ip.h : 0, ip ? Math.max(ip.w, .04) : -1);
   gl.uniform1f(L('u_lookAmt'), E.look < 0 ? 0 : E.lookAmt);
@@ -763,12 +873,16 @@ function renderTo(fb, w, h, tex, o = {}){
   gl.uniform3fv(L('u_pts'), P); gl.uniform3fv(L('u_adj'), A);
   gl.uniform1i(L('u_npts'), o.noSec || off.skin ? 0 : pts.length);
   gl.uniform1i(L('u_spatial'), o.spatial ? 1 : 0); gl.uniform1i(L('u_guide'), o.guide || 0);
+  stillBind(o.split > 0); // [stills/wipe, 44] unit 7
   gl.uniform1f(L('u_split'), o.split || 0); gl.uniform1f(L('u_seed'), o.seed || 0); gl.uniform1f(L('u_dither'), o.dither ? 1 : 0);
+  gl.bindVertexArray(vao);
+  if(o.spatial && (E.hal > 0 || E.bloom > 0)){ glowPass(w, h, E, tex); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0,0,w,h); }
   gl.uniform2f(L('u_res'), w, h);
-  gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 // Scope buffer: the graded frame (no effects, no overlay) at reduced size, read back in float.
+let vz = 1; // vectorscope zoom; 2x puts skin and near-neutral colour in view
 const scopeTex = tex2D(gl.NEAREST); let scopeFB = null, SW = 480, SH = 270, scopeBuf = new Float32Array(0);
 function sizeScope(w,h){ SW = 480; SH = Math.max(1, Math.round(480*h/w));
   gl.bindTexture(gl.TEXTURE_2D, scopeTex);
@@ -792,7 +906,7 @@ function mkProg(vs, fs){ const p = gl.createProgram();
 // modes: 0 luma waveform, 1 RGB parade, 2 vectorscope, 3 histogram (parade and histogram: one instance per channel)
 const ptProg = mkProg(`#version 300 es
 precision highp float; precision highp int;
-uniform sampler2D u_img; uniform ivec2 u_size; uniform int u_mode, u_nch, u_k; uniform vec2 u_dst;
+uniform sampler2D u_img; uniform ivec2 u_size; uniform int u_mode, u_nch, u_k; uniform vec2 u_dst; uniform float u_vz;
 out vec3 v_c;
 uint hash(uint x){ x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 void main(){
@@ -803,7 +917,7 @@ void main(){
   vec3 one = vec3(ch == 0, ch == 1, ch == 2); vec2 q; v_c = vec3(1.);
   if(u_mode == 0) q = vec2(uv.x, dot(c, vec3(.2126,.7152,.0722)));
   else if(u_mode == 1){ q = vec2((float(ch) + uv.x)/3., c[ch]); v_c = one; }
-  else if(u_mode == 2){ q = .5 + .9*vec2(-.1146*c.r-.3854*c.g+.5*c.b, .5*c.r-.4542*c.g-.0458*c.b); v_c = c; }
+  else if(u_mode == 2){ q = .5 + .9*u_vz*vec2(-.1146*c.r-.3854*c.g+.5*c.b, .5*c.r-.4542*c.g-.0458*c.b); v_c = c; }
   else { q = vec2(c[ch], .5); v_c = one; }
   // K stacked copies of the target, one picked at random: many points on one pixel (grey on the vectorscope
   // centre, every histogram bin) otherwise queue on the same blend and stall the GPU. q lands on pixel centres.
@@ -816,9 +930,14 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`, `#version 300 es
 precision highp float; uniform highp sampler2D u_acc; uniform int u_mode, u_k; uniform float u_gain; out vec4 o;
 void main(){
   int h = textureSize(u_acc, 0).y/u_k; ivec2 q = ivec2(gl_FragCoord.xy); q.y = h - 1 - q.y; // top row first, as ImageData wants
-  vec4 a = vec4(0.); for(int i=0; i<u_k; i++) a += texelFetch(u_acc, q + ivec2(0, i*h), 0); vec3 c;
-  if(u_mode == 0) c = (1.-exp(-a.a*u_gain))*vec3(.84,.92,.80);
-  else if(u_mode == 1){ vec3 f = 1.-exp(-a.rgb*u_gain); c = vec3(f.r + .16*(f.g+f.b), .9*f.g + .16*f.r + .23*f.b, f.b + .16*(f.r+f.g)); }
+  // 3x3 tent over the K copies: the jittered samples read as a continuous density, not as dither
+  ivec2 hi = ivec2(textureSize(u_acc, 0).x - 1, h - 1); vec4 a = vec4(0.);
+  for(int dy=-1; dy<=1; dy++) for(int dx=-1; dx<=1; dx++){ ivec2 t = clamp(q + ivec2(dx, dy), ivec2(0), hi); float w = float((2-abs(dx))*(2-abs(dy)))/16.;
+    for(int i=0; i<u_k; i++) a += w*texelFetch(u_acc, t + ivec2(0, i*h), 0); }
+  vec3 c;
+  // additive density with a display gamma, like a hardware scope: faint traces stay visible, dense ones do not bloom
+  if(u_mode == 0) c = pow(1.-exp(-a.a*u_gain*1.6), .75)*vec3(.84,.92,.80);
+  else if(u_mode == 1){ vec3 f = pow(1.-exp(-a.rgb*u_gain*1.6), vec3(.75)); c = vec3(f.r + .16*(f.g+f.b), .9*f.g + .16*f.r + .23*f.b, f.b + .16*(f.r+f.g)); }
   else { vec3 m = a.rgb/max(a.a, 1e-6); m /= max(max(m.r, max(m.g, m.b)), .3); c = a.a > 0. ? m*(.3 + .7*(1.-exp(-a.a*u_gain))) : vec3(0.); }
   o = vec4(clamp(c, 0., 1.), 1.);
 }`);
@@ -844,7 +963,7 @@ function gpuScope(src, mode, W, H, k, spp){ // spp: samples per source pixel
   gl.useProgram(ptProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
   gl.uniform1i(PL(ptProg,'u_img'), 0); gl.uniform2i(PL(ptProg,'u_size'), src.w, src.h); gl.uniform1i(PL(ptProg,'u_mode'), mode);
   const nch = mode === 1 || mode === 3 ? 3 : 1; gl.uniform1i(PL(ptProg,'u_nch'), nch);
-  gl.uniform1i(PL(ptProg,'u_k'), K); gl.uniform2f(PL(ptProg,'u_dst'), W, H); gl.viewport(0,0,W,H*K);
+  gl.uniform1i(PL(ptProg,'u_k'), K); gl.uniform2f(PL(ptProg,'u_dst'), W, H); gl.uniform1f(PL(ptProg,'u_vz'), vz); gl.viewport(0,0,W,H*K);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(ptVao);
   gl.drawArraysInstanced(gl.POINTS, 0, src.w*src.h, nch*spp);
   gl.disable(gl.BLEND); gl.bindVertexArray(vao);
@@ -899,7 +1018,7 @@ function drawScopes(){
   const ar = new Float32Array(W*HR), ag = new Float32Array(W*HR), ab = new Float32Array(W*HR);
   const dV = sizeCanvas(vsc), V = vsc.width, vacc = new Float32Array(V*V), vcol = new Float32Array(V*V*3);
   const hr = new Float32Array(256), hg = new Float32Array(256), hb = new Float32Array(256), hy = new Float32Array(256), hh = new Float32Array(256);
-  const third = Math.floor(W/3), vr = V*.45/.5; let skN = 0, skH = 0;
+  const third = Math.floor(W/3), vr = V*.45/.5*vz; let skN = 0, skH = 0;
   for(let y=0; y<h; y++) for(let x=0; x<w; x++){
     const i = (y*w+x)*4, r = clamp(px[i],0,1), g = clamp(px[i+1],0,1), b = clamp(px[i+2],0,1);
     const Y = .2126*r+.7152*g+.0722*b;
@@ -959,7 +1078,7 @@ function drawScopes(){
   vs.setTransform(dV,0,0,dV,0,0);
   const vv = V/dV, c0 = vv/2, rr = vr/dV;
   vs.strokeStyle = 'rgba(237,237,237,.1)'; vs.beginPath(); vs.arc(c0,c0,vv*.45,0,Math.PI*2); vs.moveTo(4,c0); vs.lineTo(vv-4,c0); vs.moveTo(c0,4); vs.lineTo(c0,vv-4); vs.stroke();
-  vs.strokeStyle = 'rgba(237,237,237,.05)'; vs.beginPath(); for(const f of [.25,.5,.75]){ vs.moveTo(c0 + vv*.45*f, c0); vs.arc(c0, c0, vv*.45*f, 0, Math.PI*2); } vs.stroke();
+  vs.strokeStyle = 'rgba(237,237,237,.05)'; vs.beginPath(); for(const f of [.25,.5,.75].map(f => f*vz).filter(f => f < 1)){ vs.moveTo(c0 + vv*.45*f, c0); vs.arc(c0, c0, vv*.45*f, 0, Math.PI*2); } vs.stroke();
   vs.strokeStyle = 'rgba(237,237,237,.18)'; vs.beginPath(); // 10 degree ticks on the outer ring
   for(let a = 0; a < 360; a += 10){ const t = a*Math.PI/180, r0 = vv*.45, r1 = r0 - (a % 30 ? 3 : 6); vs.moveTo(c0 + Math.cos(t)*r0, c0 + Math.sin(t)*r0); vs.lineTo(c0 + Math.cos(t)*r1, c0 + Math.sin(t)*r1); } vs.stroke();
   vs.strokeStyle = 'rgba(237,237,237,.3)'; vs.fillStyle = 'rgba(237,237,237,.45)'; vs.font = '9px ui-monospace, SF Mono, Menlo, monospace'; vs.textAlign = 'center'; vs.textBaseline = 'middle';
@@ -995,7 +1114,20 @@ function drawScopes(){
     hx.beginPath(); for(let i=0; i<nb; i++) hx.lineTo(i/(nb-1)*hW, hy0(a[i])); hx.strokeStyle = `rgba(${c},.95)`; hx.stroke();
   }
   hx.globalCompositeOperation = 'source-over'; hx.setTransform(1,0,0,1,0,0);
+  meterFromHist();
 }
+/* ---------- live readout in the inspector: base rows from the scopes; colour tools add theirs with meterSet ---------- */
+const METER = new Map(); // key -> [label, value html, tone '' | 'ok' | 'warn']
+function meterSet(key, label, value, tone = ''){ if(value == null) METER.delete(key); else METER.set(key, [label, value, tone]);
+  $('#meterL').innerHTML = [...METER.values()].map(([l, v, t]) => `<dt>${l}</dt><dd class="${t}">${v}</dd>`).join(''); }
+window.meterSet = meterSet;
+function meterFromHist(){ if(!HIST) return; const h = HIST.Y; let n = 0; for(const v of h) n += v; if(!n) return;
+  let clip = 0, crush = 0; for(let i=0; i<6; i++){ crush += h[i]; clip += h[255-i]; } clip /= n; crush /= n;
+  meterSet('med', 'Median', `${Math.round(hMedian(h)*100)} <small>IRE</small>`);
+  meterSet('clip', 'Clipped', `${(clip*100).toFixed(1)}%`, clip > .01 ? 'warn' : '');
+  meterSet('crush', 'Crushed', `${(crush*100).toFixed(1)}%`, crush > .02 ? 'warn' : '');
+  const sk = HIST.skin, d = sk < 0 ? 0 : Math.round((sk - SKIN_IDEAL)*360);
+  meterSet('skin', 'Skin hue', sk < 0 ? '–' : `${Math.round(sk*360)}° <small>${d > 0 ? '+' : ''}${d}° vs line</small>`, sk < 0 ? '' : Math.abs(d) <= 4 ? 'ok' : 'warn'); }
 
 /* ---------- curve editor ---------- */
 const cc = $('#cc'), cx = cc.getContext('2d');
@@ -1333,12 +1465,13 @@ function slider(box, key, label, min, max, step, dec = 2){
     const x0 = e.clientX, v0 = S[key]; let moved = false;
     const mv = ev => { const dx = ev.clientX - x0; if(!moved && Math.abs(dx) < 3) return;
       if(!moved){ moved = true; num.setPointerCapture(e.pointerId); num.blur(); }
-      set(v0 + dx * (max-min)/400 * (ev.shiftKey ? .1 : 1)); };
+      set(v0 + dx * (max-min)/400 * (ev.shiftKey ? .1 : ev.metaKey ? 10 : 1)); };
     const up = () => { num.removeEventListener('pointermove', mv); num.removeEventListener('pointerup', up); if(moved) commit(); };
     num.addEventListener('pointermove', mv); num.addEventListener('pointerup', up);
   };
   num.onchange = () => { const v = parseFloat(num.value.replace(',', '.')); if(!Number.isNaN(v)) S[key] = clamp(v, min, max); show(); dirty = true; commit(); };
-  num.onkeydown = e => { if(e.key === 'Enter' || e.key === 'Escape'){ if(e.key === 'Escape') show(); num.blur(); } };
+  num.onkeydown = e => { if(e.key === 'Enter' || e.key === 'Escape'){ if(e.key === 'Escape') show(); num.blur(); }
+    else if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); set(S[key] + (e.key === 'ArrowUp' ? 1 : -1)*step*(e.shiftKey ? 10 : e.altKey ? .1 : 1)); commitSoon(); } };
   $(box).appendChild(row); sync.push(show); show();
 }
 function wheel(id, label, ball, mmin, mmax){
@@ -1378,7 +1511,7 @@ function wheel(id, label, ball, mmin, mmax){
     const x0 = e.clientX, v0 = S[K.m]; let moved = false;
     const mv = ev => { const dx = ev.clientX - x0; if(!moved && Math.abs(dx) < 3) return;
       if(!moved){ moved = true; num.setPointerCapture(e.pointerId); num.blur(); }
-      set(K.m, v0 + dx*(mmax-mmin)/600*(ev.shiftKey ? .1 : 1), mmin, mmax); };
+      set(K.m, v0 + dx*(mmax-mmin)/600*(ev.shiftKey ? .1 : ev.metaKey ? 10 : 1), mmin, mmax); };
     const up = () => { num.removeEventListener('pointermove', mv); num.removeEventListener('pointerup', up); if(moved) commit(); };
     num.addEventListener('pointermove', mv); num.addEventListener('pointerup', up);
   };
@@ -1392,8 +1525,12 @@ slider('#g-exp','midExp','Midtones',-2,2,.01);
 slider('#g-exp','hiExp','Highlights',-2,2,.01);
 slider('#g-wb','temp','Warmth',-1,1,.01);
 slider('#g-wb','tint','Tint',-1,1,.01);
-slider('#g-look','lookAmt','Film colour',0,1,.01);
+$('#look').innerHTML = '<option value="-1">None</option>' + STOCKS.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
+slider('#g-look','lookAmt','Strength',0,1,.01);
 slider('#g-look','density','Film density',0,1,.01);
+slider('#g-look','ppR','Printer points R',-12,12,1,0);
+slider('#g-look','ppG','Printer points G',-12,12,1,0);
+slider('#g-look','ppB','Printer points B',-12,12,1,0);
 slider('#g-conv','tone','ACES tone curve',0,1,.01);
 slider('#g-film','contrast','Contrast',.5,1.5,.01);
 slider('#g-film','pivot','Pivot',.2,.8,.01);
@@ -1406,11 +1543,13 @@ slider('#g-lut','lutLuma','LUT luma mix',0,1,.01);
 slider('#g-lut','lutColor','LUT colour mix',0,1,.01);
 slider('#g-lut','lutSat','LUT saturation',0,2,.01);
 slider('#g-lut','lutCon','LUT contrast',.5,1.5,.01);
+$('#g-fx').insertAdjacentHTML('beforeend', `<div class="field"><span>Film format</span><select class="btn" id="fmt">${FORMATS.map((f, i) => `<option value="${i}">${f[0]}</option>`).join('')}</select></div>`);
 slider('#g-fx','grain','Grain',0,1,.01);
+slider('#g-fx','grainSize','Grain size',.5,3,.01);
 slider('#g-fx','bloom','Bloom',0,1,.01);
 slider('#g-fx','hal','Halation',0,1,.01);
 slider('#g-fx','vig','Vignette',0,1,.01);
-const selects = {input:'#input', legal:'#legal', look:'#look'};
+const selects = {input:'#input', legal:'#legal', look:'#look', fmt:'#fmt'};
 for(const [k, sel_] of Object.entries(selects)){
   $(sel_).onchange = e => {
     S[k] = +e.target.value;
@@ -1441,7 +1580,7 @@ function syncView(){
   $$('[data-ov]').forEach(b => b.classList.toggle('on', S.guide === +b.dataset.ov));
   $('#shint').textContent = SHINT[S.wf];
   const cb = $('#cmpBtn'); cb.querySelector('span').textContent = ['Compare','Split','Original'][S.cmp]; cb.classList.toggle('on', S.cmp > 0);
-  $('#view').classList.toggle('split', S.cmp === 1 && !picking);
+  $('#view').classList.toggle('split', S.cmp === 1 && !picking); $('#vtag').hidden = S.cmp !== 2;
   $$('#stabs .tab').forEach(b => b.classList.toggle('on', b.dataset.w === S.wf));
   $('#curvesP').hidden = !PAGE_CURVE[page] && !S.guide; // the step's curve sits beside the scopes; with an overlay on it marks where to drag
   const sbs = page === 'match' && !!refFile; $('#refImg').hidden = !sbs; $('#view').classList.toggle('sbs', sbs);
@@ -1540,10 +1679,27 @@ cv.addEventListener('pointermove', e => {
   const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX-r.left)/r.width*SW), y = Math.floor((1-(e.clientY-r.top)/r.height)*SH);
   if(x < 0 || y < 0 || x >= SW || y >= SH || scopeBuf.length !== SW*SH*4) return;
   const i = (y*SW+x)*4, R = scopeBuf[i], G = scopeBuf[i+1], B = scopeBuf[i+2], Y = .2126*R+.7152*G+.0722*B;
-  $('#readout').innerHTML = `R ${R.toFixed(3)}  G ${G.toFixed(3)}  B ${B.toFixed(3)}<b>Y ${Y.toFixed(3)}</b>`;
+  probe(R, G, B, x/SW);
 });
 cv.addEventListener('pointerup', () => { if(drag){ drag = null; commit(); } splitDrag = false; });
-cv.addEventListener('pointerleave', () => { $('#readout').textContent = ''; });
+cv.addEventListener('pointerleave', () => { $('#readout').textContent = ''; probe(); });
+// Hover probe: values under the pointer, plus a marker on the waveform and the vectorscope.
+function probe(R, G, B, fx){
+  const wp = $('#wfP'), vp = $('#vsP'), dW = sizeCanvas(wp), dV = sizeCanvas(vp), a = wp.getContext('2d'), v = vp.getContext('2d');
+  a.setTransform(1,0,0,1,0,0); a.clearRect(0,0,wp.width,wp.height); v.setTransform(1,0,0,1,0,0); v.clearRect(0,0,vp.width,vp.height);
+  if(R === undefined) return;
+  const c = [R,G,B].map(t => clamp(t,0,1)), Y = .2126*c[0]+.7152*c[1]+.0722*c[2], stops = Math.log2(Math.max(Math.pow(Y, 2.4), 1e-5)/.18);
+  const [cb, cr] = cbcr(...c), ang = (Math.atan2(cr, cb)*180/Math.PI + 360) % 360, sat = Math.hypot(cb, cr);
+  const [scb, scr] = cbcr(...SKIN), sAng = (Math.atan2(scr, scb)*180/Math.PI + 360) % 360, dA = Math.round(((ang - sAng + 540) % 360) - 180);
+  const skin = sat > .02 && Math.abs(dA) < 30 ? `<b>skin ${Math.abs(dA) <= 3 ? 'on line' : (dA > 0 ? '+' : '') + dA + '°'}</b>` : '';
+  $('#readout').innerHTML = `R ${c[0].toFixed(3)}  G ${c[1].toFixed(3)}  B ${c[2].toFixed(3)}<b>${Math.round(Y*100)} IRE</b><b>${stops >= 0 ? '+' : ''}${stops.toFixed(1)} st</b><b>${Math.round(ang)}°</b>${skin}`;
+  const W = wp.width/dW, H = wp.height/dW, parade = S.wf === 'parade'; a.setTransform(dW,0,0,dW,0,0); a.strokeStyle = '#e0a446'; a.lineWidth = 1;
+  const mark = (x, t) => { const y = Math.round((1-t)*(H-1))+.5; a.beginPath(); a.moveTo(x-6, y); a.lineTo(x+6, y); a.stroke(); };
+  if(parade) c.forEach((t, i) => mark((i + fx)/3*W, t)); else mark(fx*W, Y);
+  const V = vp.width/dV, rr = V*.45/.5*vz; v.setTransform(dV,0,0,dV,0,0);
+  v.beginPath(); v.arc(V/2 + cb*rr, V/2 - cr*rr, 4, 0, Math.PI*2); v.strokeStyle = '#e0a446'; v.lineWidth = 1.5; v.stroke();
+}
+$('#scVs').onclick = () => { vz = vz === 1 ? 2 : 1; $('#scVs').dataset.l = `Vector ${vz}×`; $('#scVs').title = `Click to zoom ${vz === 1 ? 2 : 1}×`; dirty = true; };
 function renderPts(){
   const box = $('#pts'); box.innerHTML = '';
   pts.forEach((p,i) => {
@@ -1675,15 +1831,55 @@ async function matchTo(f){
   syncAll(); dirty = true; commit(); status('Exposure and balance matched to the reference. Fine-tune by eye');
 }
 // Exposure (optional), warmth and tint so the graded frame's linear means reach ref's ratios.
-function fitTo(ref, withExp){
-  for(let it=0; it<4; it++){ // the tone curve and look bend the response, so close in over a few passes
-    renderTo(scopeFB, SW, SH, srcTex, {}); const px = readScope(), cur = linMean(i => px[i], SW*SH);
+function fitTo(ref, withExp, meas = px => linMean(i => px[i], SW*SH), passes = 4){
+  for(let it=0; it<passes; it++){ // the tone curve and look bend the response, so close in over a few passes
+    renderTo(scopeFB, SW, SH, srcTex, {}); const cur = meas(readScope());
     if(withExp) S.exp = clamp(S.exp + Math.log2(ref[3]/cur[3]), -4, 4);
     const gR = 1+.25*S.temp, gG = 1-.2*S.tint, gB = 1-.25*S.temp;
     const A = (ref[0]/ref[1])/(cur[0]/cur[1])*gR/gG, B = (ref[2]/ref[1])/(cur[2]/cur[1])*gB/gG; // wanted R/G and B/G gains
-    S.temp = clamp(4*(A-B)/(A+B), -1, 1); S.tint = clamp((1-2/(A+B))/.2, -1, 1);
+    S.temp = clamp(4*(A-B)/(A+B), -1.5, 1.5); S.tint = clamp((1-2/(A+B))/.2, -1.5, 1.5);
   }
 }
+// Linear mean of the frame's most neutral mid-level pixels (lowest 4% saturation): what should be grey.
+function neutralMean(px){
+  const c = [];
+  for(let i=0; i<px.length; i+=4){ const r = Math.pow(clamp(px[i],0,1),2.4), g = Math.pow(clamp(px[i+1],0,1),2.4), b = Math.pow(clamp(px[i+2],0,1),2.4);
+    const mx = Math.max(r,g,b), y = .2126*r+.7152*g+.0722*b; if(y < .01 || mx > .95) continue; c.push([(mx-Math.min(r,g,b))/mx, r, g, b]); }
+  c.sort((a, b) => a[0]-b[0]); const n = Math.min(c.length, Math.max(20, Math.round(c.length*.04)));
+  let r = 1e-6, g = 1e-6, b = 1e-6; for(let i=0; i<n; i++){ r += c[i][1]; g += c[i][2]; b += c[i][3]; }
+  return [r/n, g/n, b/n, (.2126*r+.7152*g+.0722*b)/n];
+}
+// Skin in the graded frame: soft qualifier around the 123 degree skin line in BT.709 Y'CbCr (display encoded),
+// weighted circular mean of hue. Null when too little of the frame is skin.
+const ss = (a, b, x) => { const t = clamp((x-a)/(b-a), 0, 1); return t*t*(3-2*t); };
+function skinStats(px, centre = 123){
+  let sx = 0, sy = 0, sw = 0, syy = 0, sc = 0;
+  for(let i=0; i<px.length; i+=4){ const r = px[i], g = px[i+1], b = px[i+2], y = .2126*r+.7152*g+.0722*b, cb = (b-y)/1.8556, cr = (r-y)/1.5748, ch = Math.hypot(cb, cr);
+    if(ch < .02) continue; const dh = Math.abs(((Math.atan2(cr, cb)*180/Math.PI - centre) % 360 + 540) % 360 - 180);
+    const w = (1-ss(25,45,dh)) * ss(.02,.05,ch)*(1-ss(.3,.45,ch)) * ss(.1,.2,y)*(1-ss(.85,.95,y)); if(!w) continue;
+    sx += w*cb/ch; sy += w*cr/ch; sw += w; syy += w*y; sc += w*ch; }
+  if(sw < .003*px.length/4) return null;
+  let a = Math.atan2(sy, sx)*180/Math.PI; if(a < 0) a += 360;
+  return {hue: a, ire: 100*syy/sw, chroma: sc/sw, frac: 4*sw/px.length};
+}
+function scopeNow(){ renderTo(scopeFB, SW, SH, srcTex, {}); return readScope(); }
+// Auto white balance: neutralise what should be grey (near-neutral pixels, refined over passes).
+function autoWB(){ fitTo([1,1,1,1], false, neutralMean, 6); }
+// Auto skin: measure the skin hue after white balance, then turn it onto the skin line (luma kept).
+function autoSkin(){
+  S.skinRot = 0; S.skinSat = 1; const s0 = skinStats(scopeNow()); if(!s0) return null;
+  S.skinHue = s0.hue; S.skinRot = clamp(123 - s0.hue, -30, 30);
+  for(let it=0; it<2; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + 123 - s.hue, -30, 30); }
+  return s0;
+}
+// Auto exposure in stops: the frame's log-average (display linear) to a target key.
+const AE_KEY = .18;
+function autoExposure(){
+  for(let it=0; it<3; it++){ const px = scopeNow(); let s = 0, n = 0;
+    for(let i=0; i<px.length; i+=4){ const y = .2126*px[i]+.7152*px[i+1]+.0722*px[i+2]; s += Math.log(Math.pow(clamp(y,0,1),2.4) + 1e-4); n++; }
+    S.exp = clamp(S.exp + Math.log2(AE_KEY/Math.exp(s/n)), -4, 4); }
+}
+function autoBase(){ autoExposure(); autoWB(); return autoSkin(); }
 // The grade, including which LUT is loaded: a library file by path, a hand-loaded .cube by its text.
 function gradeObj(){
   const lut = !lutLoaded ? null : libActive ? {lib: libActive, name: $('#lutName').textContent} : {cube: userCubeText, name: $('#lutName').textContent};
@@ -1737,6 +1933,8 @@ addEventListener('keydown', e => {
   if(e.key === '?'){ toggleKeys(); return; }
   if(!$('#keys').hidden){ if(e.key === 'Escape') toggleKeys(false); return; }
   if(e.shiftKey && k === 's'){ toggleScopes(); return; }
+  if(e.shiftKey && k === 'd'){ S.cmp = S.cmp === 2 ? 0 : 2; syncView(); dirty = true; return; }
+  if(e.key === '\\'){ if(!e.repeat && S.cmp !== 2){ peek = S.cmp; S.cmp = 2; syncView(); dirty = true; } return; } // hold to see the original
   if(e.shiftKey && k === 'w'){ S.wf = S.wf === 'parade' ? 'luma' : 'parade'; syncView(); dirty = true; return; }
   if(/^[1-7]$/.test(e.key)){ const p = STEPS[+e.key-1]; if(!$(`#tools [data-go="${p}"]`).matches('.noRes') || !document.body.classList.contains('resolve')) showPage(p); return; }
   if(e.key === ' ' && video){ e.preventDefault(); togglePlay(); }
@@ -1747,6 +1945,68 @@ addEventListener('keydown', e => {
   else if(k === 'z'){ zOverlay(); }
   else if(e.key === 'Escape'){ setPicking(false); setCG(false); setTool(null); menu.classList.remove('open'); }
 });
+
+let peek = -1;
+addEventListener('keyup', e => { if(e.key === '\\' && peek >= 0){ S.cmp = peek; peek = -1; syncView(); dirty = true; } });
+
+/* ---------- [stills gallery + wipe] owner: 44 ----------
+   A still = the graded frame (no effects split) kept as a texture in memory, plus a small JPEG and its grade in localStorage.
+   Selecting one turns Compare/Split into a wipe: left of the line shows the still. After a reload the texture comes
+   from the stored JPEG (lower resolution). */
+const stills = []; let stillSel = null;
+const stillDummy = tex2D(gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+function stillBind(on){
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, stillSel ? stillSel.tex : stillDummy);
+  gl.uniform1i(L('u_still'), 7); gl.uniform1i(L('u_wipe'), on && stillSel ? 1 : 0); gl.activeTexture(gl.TEXTURE0);
+}
+function stillsSave(){
+  const keep = stills.map(s => ({id: s.id, t: s.t, thumb: s.thumb, grade: s.grade}));
+  for(;;){ try { localStorage.ghStills = JSON.stringify(keep); return; } catch { if(!keep.length) return; keep.shift(); } } // quota: drop oldest
+}
+function renderStills(){
+  const box = $('#stills'); box.querySelectorAll('.still').forEach(b => b.remove());
+  for(const s of stills){
+    const b = document.createElement('button'); b.className = 'still' + (s === stillSel ? ' on' : '');
+    b.title = `Still ${s.id}: click to wipe, double-click to apply grade, ⌥-click to delete`;
+    const im = new Image(); im.src = s.thumb; im.alt = `Still ${s.id}`; b.append(im);
+    b.onclick = e => { if(e.altKey) return deleteStill(s); stillSel = stillSel === s ? null : s; if(stillSel) S.cmp = 1; stillsView(); };
+    b.ondblclick = () => applyGrade(s.grade).then(() => status(`Grade of still ${s.id} applied`)).catch(err => status(err.message));
+    box.append(b);
+  }
+}
+function stillsView(){ renderStills(); syncView(); dirty = true;
+  if(stillSel && S.cmp === 1) $('#cmpBtn span').textContent = `Wipe ${stillSel.id}`; }
+function deleteStill(s){ const i = stills.indexOf(s); if(i < 0) return; gl.deleteTexture(s.tex); stills.splice(i, 1);
+  if(stillSel === s) stillSel = null; stillsSave(); stillsView(); }
+function thumbOf(src, w, h){ const c = document.createElement('canvas'); c.height = 120; c.width = Math.max(1, Math.round(120*w/h));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .85); }
+function grabStill(){
+  renderTo(null, cv.width, cv.height, srcTex, {spatial:true, seed}); // full grade, no split, no overlay
+  const tex = tex2D(gl.LINEAR); gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, cv.width, cv.height, 0);
+  const id = (stills.reduce((m, s) => Math.max(m, s.id), 0) || 0) + 1;
+  const grade = JSON.parse(JSON.stringify(gradeObj()));
+  if(grade.lut && grade.lut.cube && grade.lut.cube.length > 1e5) delete grade.lut; // big hand-loaded .cube: too large for localStorage; applying keeps the current LUT
+  stills.push({id, t: new Date().toISOString(), tex, thumb: thumbOf(cv, cv.width, cv.height), grade});
+  stillsSave(); stillsView(); status(`Still ${id} grabbed. Click it to wipe against the current grade`);
+}
+function loadStills(){
+  let saved = []; try { saved = JSON.parse(localStorage.ghStills || '[]'); } catch {}
+  for(const s of Array.isArray(saved) ? saved : []){
+    if(!s || !Number.isFinite(s.id) || typeof s.thumb !== 'string' || !s.thumb.startsWith('data:image/')) continue;
+    const st = {id: s.id, t: s.t, thumb: s.thumb, grade: s.grade, tex: tex2D(gl.LINEAR)};
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); dirty = true; };
+    im.src = s.thumb; stills.push(st);
+  }
+  renderStills();
+}
+$('#grabStill').onclick = grabStill;
+addEventListener('keydown', e => { // runs after the main key handler
+  if((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyG'){ e.preventDefault(); grabStill(); }
+  else if(e.code === 'KeyB' && stillSel && S.cmp === 1) $('#cmpBtn span').textContent = `Wipe ${stillSel.id}`; });
+$('#cmpBtn').addEventListener('click', () => { if(stillSel && S.cmp === 1) $('#cmpBtn span').textContent = `Wipe ${stillSel.id}`; });
+loadStills();
 
 /* ---------- self-test ---------- */
 function sampleLUT(lut, N, c){
