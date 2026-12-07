@@ -45,7 +45,10 @@ select.btn{-webkit-appearance:none;appearance:none;padding-right:26px;background
 .readout{position:absolute;right:12px;bottom:8px;color:var(--t2);pointer-events:none;text-shadow:0 1px 2px #000}
 .readout b{font-weight:400;color:var(--t3);margin-left:8px}
 #transport[hidden]{display:none}
-#scrub{width:180px}
+#transport{position:absolute;left:0;right:0;bottom:0;height:40px;display:flex;align-items:center;gap:4px;padding:0 12px;background:var(--bg0);border-top:1px solid var(--line);z-index:4}
+#transport #scrub{flex:1;min-width:80px;margin:0 8px}#tc{color:var(--t1)}#tdur,#fps{color:var(--t3)}#fps{margin-left:4px}
+#view.hasvideo{padding-bottom:56px}#view.hasvideo .readout{bottom:48px}
+#inBtn.on,#outBtn.on{color:var(--acc)}
 kbd{font-family:var(--mono);font-size:11px;color:var(--t3);border:1px solid var(--line2);border-radius:4px;padding:0 4px;line-height:16px}
 
 /* menu */
@@ -99,6 +102,7 @@ body.dragging #drop{display:flex}
 #empty>div{width:400px;padding:32px;border:1px dashed var(--line2);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 #empty h2{margin:0;font-size:16px;font-weight:500}#empty p{margin:0;color:var(--t2);font-size:12px}#empty .btns{justify-content:center;pointer-events:auto}
 #empty small{color:var(--t3);font-size:12px}
+body.empty:not(.resolve) :is(.srow,#curvesP .cwrap,#meterL){visibility:hidden}
 
 .panel{background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0}
 .ptabs{display:flex;align-items:center;gap:2px;padding:8px 8px 0;overflow:hidden;min-width:0}
@@ -232,6 +236,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-expo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></symbol>
   <symbol id="i-skin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="m18 6-8 6 8 6Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="m6 6 8 6-8 6Z"/></symbol>
   <symbol id="i-scope" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 15l3-5 3 3 3-6 3 5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
   <symbol id="i-qual" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke-dasharray="2 2"/><path d="M12 10v4M10 12h4"/></symbol><!-- [qualifier, 44] -->
@@ -243,12 +249,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <div class="group noRes">
     <label class="btn"><svg class="i"><use href="#i-open"/></svg>Open<input id="file" type="file" accept="image/*,video/*,.tif,.tiff,.cube,.json"></label>
     <button class="btn" id="chartBtn">Test chart</button>
-  </div>
-  <div class="group" id="transport" hidden>
-    <div class="sep"></div>
-    <button class="btn icon" id="playBtn" title="Play / pause (Space)"><svg class="i"><use href="#i-pause"/></svg></button>
-    <input type="range" id="scrub" min="0" max="1" step="0.001" value="0">
-    <span class="mono" id="tc" style="color:var(--t2)">0:00.00</span>
   </div>
   <nav id="modes"><button data-mode="base"><svg class="i"><use href="#i-film"/></svg>Base correction</button><button data-mode="match"><svg class="i"><use href="#i-eye"/></svg>Shot matching</button><button data-mode="final"><svg class="i"><use href="#i-wheels"/></svg>Final grading</button></nav>
   <div class="spacer"></div>
@@ -321,6 +321,17 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <canvas id="qwinOv" aria-hidden="true"></canvas><!-- [qualifier window handle, 44] -->
     <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
     <div id="drop">Drop an image, video, .cube or grade file</div>
+    <div id="transport" hidden>
+      <button class="tool icon" id="prevBtn" title="Previous frame (←)" aria-label="Previous frame"><svg class="i"><use href="#i-prev"/></svg></button>
+      <button class="tool icon" id="playBtn" title="Play / pause (Space)" aria-label="Play or pause"><svg class="i"><use href="#i-pause"/></svg></button>
+      <button class="tool icon" id="nextBtn" title="Next frame (→)" aria-label="Next frame"><svg class="i"><use href="#i-next"/></svg></button>
+      <span class="mono" id="tc">00:00:00:00</span>
+      <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Playhead">
+      <span class="mono" id="tdur">00:00:00:00</span>
+      <span class="mono" id="fps">24p</span>
+      <i class="tsep"></i>
+      <button class="tool" id="inBtn" title="Mark in (I), ⌥X clears">In</button><button class="tool" id="outBtn" title="Mark out (O), ⌥X clears">Out</button>
+    </div>
     <div id="empty"><div><h2>Open a still or a clip to grade</h2><p>Drop an image, video, .cube LUT or saved grade anywhere in the window</p><div class="btns"><button class="btn primary" id="emptyOpen"><svg class="i"><use href="#i-open"/></svg>Open…</button><button class="btn" id="emptyChart">Use the test chart</button></div><small><kbd>⌘</kbd><kbd>O</kbd> open · <kbd>?</kbd> shortcuts</small></div></div>
   </div>
   <div id="strip">
@@ -416,7 +427,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <h4>File</h4>
   <dl><dt><kbd>⌘</kbd><kbd>O</kbd></dt><dd>Open image or video</dd><dt><kbd>⌘</kbd><kbd>E</kbd></dt><dd>Export LUT, 65 point</dd><dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd></dl>
   <h4>Viewer</h4>
-  <dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>B</kbd></dt><dd>Compare: split, original</dd><dt><kbd>Z</kbd></dt><dd>False colour on or off</dd><dt><kbd>⇧</kbd><kbd>S</kbd></dt><dd>Show or hide scopes</dd><dt><kbd>⇧</kbd><kbd>W</kbd></dt><dd>Waveform or parade</dd><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Go to step</dd><dt><kbd>⇧</kbd><kbd>D</kbd></dt><dd>Bypass the grade</dd><dt>Hold <kbd>\</kbd></dt><dd>Peek at the original</dd></dl>
+  <dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd></dt><dd>Reverse, stop, forward; again = faster</dd><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>Frame step, <kbd>⇧</kbd> 1 second</dd><dt><kbd>I</kbd><kbd>O</kbd></dt><dd>Mark in, out; loops between, <kbd>⌥</kbd><kbd>X</kbd> clears</dd><dt><kbd>B</kbd></dt><dd>Compare: split, original</dd><dt><kbd>Z</kbd></dt><dd>False colour on or off</dd><dt><kbd>⇧</kbd><kbd>S</kbd></dt><dd>Show or hide scopes</dd><dt><kbd>⇧</kbd><kbd>W</kbd></dt><dd>Waveform or parade</dd><dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Go to step</dd><dt><kbd>⇧</kbd><kbd>D</kbd></dt><dd>Bypass the grade</dd><dt>Hold <kbd>\</kbd></dt><dd>Peek at the original</dd></dl>
   <h4>Drag on the image</h4>
   <dl><dt><kbd>E</kbd></dt><dd>Exposure, shadows, mids, highs</dd><dt><kbd>T</kbd></dt><dd>Warmth, tint</dd><dt><kbd>C</kbd></dt><dd>Contrast, pivot</dd><dt><kbd>S</kbd></dt><dd>Saturation by range</dd><dt><kbd>D</kbd></dt><dd>Film density</dd><dt><kbd>W</kbd></dt><dd>Midtone, offset wheel</dd><dt><kbd>G</kbd></dt><dd>Click and grade</dd><dt><kbd>U</kbd></dt><dd>Pick a colour</dd><dt><kbd>⌥</kbd> click</dt><dd>Add that tone to the curve</dd><dt><kbd>Esc</kbd></dt><dd>Drop the tool</dd></dl>
   <h4>Values and curves</h4>
@@ -681,7 +692,7 @@ vec3 grade(vec3 src){
   if(u_skinRot != 0. || u_skinSat != 1.){ // skin: turn hues near the measured skin hue toward the skin line, luma kept
     float y = dot(d,LW); vec2 c = vec2((d.b-y)/1.8556, (d.r-y)/1.5748); float ch = length(c);
     float a = degrees(atan(c.y, c.x)), dh = abs(mod(a - u_skinHue + 180., 360.) - 180.);
-    float w = (1.-smoothstep(25.,45.,dh)) * smoothstep(.015,.04,ch) * smoothstep(.04,.12,y);
+    float q = ch/max(y,1e-3), w = (1.-smoothstep(25.,45.,dh)) * smoothstep(.015,.04,ch) * smoothstep(.04,.12,y) * smoothstep(.04,.08,q);
     float r = radians(w*u_skinRot); c = mat2(cos(r), sin(r), -sin(r), cos(r))*c*mix(1., u_skinSat, w);
     d = vec3(y + 1.5748*c.y, y - (.2126*1.5748*c.y + .0722*1.8556*c.x)/.7152, y + 1.8556*c.x); }
   // primaries, per channel, in display space: offset, lift (white stays), gain (black stays), gamma (both stay)
@@ -736,7 +747,7 @@ float hl(vec2 uv){ vec3 s = toLin(texture(u_src,uv).rgb)*exp2(u_exp); return max
 float hash(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 // Skin indicator by vectorscope angle (Cb right, Cr up). The skin line is at 123 degrees; reference skins
 // (ColorChecker light and dark skin, Monk scale 6-8) sit from 122 to 142, so 113-145 reads as on the line.
-vec3 skinInd(float a){ return a < 113. ? vec3(1.,.2,.8) : a > 145. ? vec3(.2,.85,.3) : vec3(1.,.82,.1); }
+vec3 skinInd(float a){ return a < 117. ? vec3(1.,.2,.8) : a > 145. ? vec3(.2,.85,.3) : vec3(1.,.82,.1); }
 vec3 zone5(float y){ return y<.1 ? vec3(.25,.2,.6) : y<.3 ? vec3(.2,.45,.9) : y<.6 ? vec3(.55) : y<.85 ? vec3(.95,.7,.3) : vec3(1.); }
 vec3 falseColor(float y){
   ${FC.map(([b, c]) => `if(y<${b.toFixed(3)}) return ${c === 'g' ? 'vec3(.2+.6*y)' : `vec3(${c.map(v => v.toFixed(3)).join(',')})`};`).join('\n  ')}
@@ -775,9 +786,10 @@ void main(){
   d = clamp(d,0.,1.);
   if(u_guide==1) d = falseColor(dot(d,LW));
   // skin indicator: warm hues within 60 degrees of the skin line, coloured by how far off the line they are
-  else if(u_guide==2){ float y=dot(d,LW); vec2 c=vec2(-.1146*d.r-.3854*d.g+.5*d.b, .5*d.r-.4542*d.g-.0458*d.b);
-    float a=degrees(atan(c.y, c.x)); bool sk = length(c) > .02 && y > .08 && abs(a-123.) < 60.;
-    d = sk ? skinInd(a)*(.3+.8*y) : d*.55; }
+  else if(u_guide==2){ // only plausible skin gets colour: hue within 40 degrees of the line (so a face 30 off still shows green), skin-like chroma for its level
+    float y=dot(d,LW); vec2 c=vec2((d.b-y)/1.8556, (d.r-y)/1.5748); float ch=length(c), q=ch/max(y,1e-3);
+    float a=degrees(atan(c.y, c.x)); bool sk = abs(a-123.) < 40. && ch > .025 && ch < .35 && y > .1 && y < .92 && q > .08 && q < .5;
+    d = sk ? skinInd(a)*(.3+.8*y) : vec3(y*.55); }
   else if(u_guide==3) d = zone5(dot(d,LW));
   else if(u_guide==4){ vec3 h=rgb2hsv(d); if(abs(fract(h.x-u_iso.x+.5)-.5) > u_iso.y || h.y < .08) d = vec3(dot(d,LW)*.3); }
   else if(u_guide==5){ float m = clamp(hl(v_uv)*4., 0., 1.); d = mix(vec3(dot(d,LW)*.25), vec3(1.,.55,.25), m); }
@@ -1522,6 +1534,42 @@ $('#fxLite').onchange = e => { fxLite = e.target.checked; dirty = true; };
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) openFile(f); };
 $('#chartBtn').onclick = useChart;
 $('#playBtn').onclick = togglePlay;
+/* ---------- transport: timecode, frame steps, J/K/L shuttle, in/out loop ---------- */
+let fps = 24, fpsFor = null, inPt = null, outPt = null, shuttle = 0, shuttleT = 0;
+const FPS = [23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60];
+const p2 = n => String(n).padStart(2, '0');
+function tcOf(t){ const r = Math.round(fps), f = Math.round(t*fps), s = Math.floor(f/r); return `${p2(Math.floor(s/3600))}:${p2(Math.floor(s/60)%60)}:${p2(s%60)}:${p2(f%r)}`; } // non-drop
+function measureFps(v){ // <video> does not expose the rate: take the median gap between decoded frames
+  fps = 24; $('#fps').textContent = '24p'; $('#tdur').textContent = tcOf(v.duration || 0);
+  if(!v.requestVideoFrameCallback) return; let last = null; const ds = [];
+  const cb = (now, m) => { if(last !== null && m.mediaTime > last) ds.push(m.mediaTime - last); last = m.mediaTime;
+    if(ds.length < 12 && video === v) return v.requestVideoFrameCallback(cb); if(!ds.length) return;
+    ds.sort((a, b) => a - b); const est = 1/ds[ds.length >> 1]; fps = FPS.reduce((a, b) => Math.abs(b-est) < Math.abs(a-est) ? b : a);
+    $('#fps').textContent = (fps % 1 ? fps.toFixed(2) : fps) + 'p'; $('#tdur').textContent = tcOf(v.duration || 0); };
+  v.requestVideoFrameCallback(cb); }
+function stopShuttle(){ clearInterval(shuttleT); shuttleT = 0; shuttle = 0; if(video) video.playbackRate = 1; }
+function step(n){ if(!video) return; stopShuttle(); video.pause(); setPlayIcon();
+  const f = Math.floor(video.currentTime*fps + 1e-3) + n; video.currentTime = clamp((f + .5)/fps, 0, Math.max(0, (video.duration || 0) - .5/fps)); }
+function shuttleKey(k){ if(!video) return;
+  if(k === 'k'){ stopShuttle(); video.pause(); }
+  else if(k === 'l'){ const r = shuttle > 0 ? Math.min(shuttle*2, 8) : 1; stopShuttle(); shuttle = r; video.playbackRate = r; video.play(); }
+  else { const r = shuttle < 0 ? Math.max(shuttle*2, -8) : -1; stopShuttle(); shuttle = r; video.pause(); // no reverse play in <video>: step back on a timer
+    shuttleT = setInterval(() => { if(!video || video.seeking) return; const t = video.currentTime + shuttle/fps*2; video.currentTime = t <= (inPt ?? 0) ? (outPt ?? video.duration) : t; }, 2000/fps); }
+  setPlayIcon(); }
+function paintIO(){ const d = (video && video.duration) || 1, a = (inPt ?? 0)/d*100, b = (outPt ?? d)/d*100, sc = $('#scrub');
+  $('#inBtn').classList.toggle('on', inPt !== null); $('#outBtn').classList.toggle('on', outPt !== null);
+  if(inPt === null && outPt === null) sc.style.removeProperty('--track');
+  else sc.style.setProperty('--track', `linear-gradient(90deg, rgba(237,237,237,.16) ${a}%, rgba(224,164,70,.7) ${a}% ${b}%, rgba(237,237,237,.16) ${b}%)`); }
+function markIn(){ if(!video) return; inPt = video.currentTime; if(outPt !== null && outPt <= inPt) outPt = null; paintIO(); }
+function markOut(){ if(!video) return; outPt = video.currentTime; if(inPt !== null && inPt >= outPt) inPt = null; paintIO(); }
+function clearIO(){ inPt = outPt = null; paintIO(); }
+$('#prevBtn').onclick = () => step(-1); $('#nextBtn').onclick = () => step(1); $('#inBtn').onclick = markIn; $('#outBtn').onclick = markOut;
+// called every frame: picks up a new clip and keeps playback inside the in/out range
+function transportTick(){
+  $('#view').classList.toggle('hasvideo', !!video); if(!video) return;
+  if(video !== fpsFor){ fpsFor = video; clearIO(); stopShuttle(); measureFps(video); }
+  if(!video.paused && ((outPt !== null && video.currentTime >= outPt) || (inPt !== null && video.currentTime < inPt - .1))) video.currentTime = inPt ?? 0;
+  $('#tc').textContent = tcOf(video.currentTime); }
 $('#scrub').oninput = e => { if(video){ video.pause(); setPlayIcon(); video.currentTime = +e.target.value; } };
 addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('dragging'); });
 addEventListener('dragleave', e => { if(!e.relatedTarget) document.body.classList.remove('dragging'); });
@@ -1610,6 +1658,40 @@ slider('#g-exp','hiExp','Highlights',-2,2,.01);
 slider('#g-wb','temp','Warmth',-1,1,.01);
 slider('#g-wb','tint','Tint',-1,1,.01);
 $('#look').innerHTML = '<option value="-1">None</option>' + STOCKS.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
+// Stock tiles: the current frame (grade, no effects) through None and every stock at the current strength;
+// click applies. Redrawn at most every 250 ms, only while the Look page shows and something changed.
+const TILE_W = 192, tileGrid = document.createElement('div');
+tileGrid.id = 'stockTiles'; tileGrid.setAttribute('role', 'listbox'); tileGrid.setAttribute('aria-label', 'Film stocks');
+tileGrid.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 4px';
+tileGrid.innerHTML = [-1, ...STOCKS.keys()].map(k => `<button class="tile" role="option" data-stock="${k}" title="${k < 0 ? 'None' : STOCKS[k][0]}" style="display:flex;flex-direction:column;gap:3px;padding:2px;border:1px solid transparent;border-radius:6px;background:none;color:var(--t2);font:inherit;font-size:11px;text-align:left;min-width:0"><canvas width="${TILE_W}" height="108" style="width:100%;height:auto;border-radius:4px;display:block;background:#000"></canvas><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k < 0 ? 'None' : STOCKS[k][0]}</span></button>`).join('');
+$('#look').closest('.field').insertAdjacentElement('afterend', tileGrid);
+let tileSig = '', tileT = null;
+function drawTiles(force){
+  if(tileGrid.closest('.page')?.hidden || !srcDim) return;
+  const sig = snap() + srcDim + (video ? video.currentTime : '') + lutLoaded + libActive;
+  if(sig === tileSig && !force) return; tileSig = sig;
+  const h = Math.max(1, Math.round(TILE_W*srcDim[1]/srcDim[0]));
+  if(!tileT || tileT.h !== h){
+    if(tileT){ gl.deleteFramebuffer(tileT.fb); gl.deleteTexture(tileT.t); }
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, TILE_W, h);
+    tileT = {t, fb: target(t), h, px: new Uint8Array(TILE_W*h*4), id: new ImageData(TILE_W, h)};
+  }
+  const keep = [S.look, S.lookAmt], amt = keep[0] < 0 || !keep[1] ? 1 : keep[1];
+  try {
+    for(const b of tileGrid.children){
+      const k = +b.dataset.stock; S.look = k; S.lookAmt = k < 0 ? 0 : amt;
+      renderTo(tileT.fb, TILE_W, h, srcTex, {});
+      gl.readPixels(0, 0, TILE_W, h, gl.RGBA, gl.UNSIGNED_BYTE, tileT.px);
+      for(let y=0; y<h; y++) tileT.id.data.set(tileT.px.subarray((h-1-y)*TILE_W*4, (h-y)*TILE_W*4), y*TILE_W*4); // GL rows are bottom-up
+      const c = b.querySelector('canvas'); if(c.height !== h) c.height = h; c.getContext('2d').putImageData(tileT.id, 0, 0);
+      const on = k === (keep[1] ? keep[0] : -1); b.setAttribute('aria-selected', on); b.style.borderColor = on ? 'var(--acc)' : 'transparent'; b.style.color = on ? 'var(--t1)' : 'var(--t2)';
+    }
+  } finally { [S.look, S.lookAmt] = keep; }
+}
+tileGrid.onclick = e => { const b = e.target.closest('button'); if(!b) return;
+  const k = +b.dataset.stock; S.look = k; if(k >= 0 && !S.lookAmt) S.lookAmt = 1; syncAll(); dirty = true; commit(); drawTiles(true); };
+setInterval(drawTiles, 250);
 slider('#g-look','lookAmt','Strength',0,1,.01);
 slider('#g-look','density','Film density',0,1,.01);
 slider('#g-look','ppR','Printer points R',-12,12,1,0);
@@ -1809,19 +1891,47 @@ function renderPts(){
 }
 
 /* ---------- user LUT ---------- */
+// [.cube parser, 44] Reads 3D, 1D, and 1D shaper + 3D (Resolve) .cube files, with DOMAIN_MIN/MAX (Adobe) or
+// LUT_1D/3D_INPUT_RANGE (Resolve). A plain 3D LUT on 0-1 is returned as is; anything else is baked into a 3D lattice
+// on 0-1 input, the only form the shader takes. note: text for the user when something was converted.
 function parseCube(txt){
-  let N = 0, min = [0,0,0], max = [1,1,1]; const vals = [];
+  let N1 = 0, N3 = 0, dom = null, r1 = null, r3 = null; const vals = [], unknown = new Set();
+  const rng = p => { const a = +p[1], b = +p[2]; return [[a,a,a],[b,b,b]]; };
   for(const line of txt.split(/\r?\n/)){
     const t = line.trim(); if(!t || t[0] === '#') continue;
     const p = t.split(/\s+/);
-    if(p[0] === 'LUT_3D_SIZE') N = +p[1];
-    else if(p[0] === 'LUT_1D_SIZE') throw new Error('1D LUTs are not supported');
-    else if(p[0] === 'DOMAIN_MIN') min = p.slice(1,4).map(Number);
-    else if(p[0] === 'DOMAIN_MAX') max = p.slice(1,4).map(Number);
+    if(p[0] === 'LUT_3D_SIZE') N3 = +p[1];
+    else if(p[0] === 'LUT_1D_SIZE') N1 = +p[1];
+    else if(p[0] === 'DOMAIN_MIN') (dom = dom || [[0,0,0],[1,1,1]])[0] = p.slice(1,4).map(Number);
+    else if(p[0] === 'DOMAIN_MAX') (dom = dom || [[0,0,0],[1,1,1]])[1] = p.slice(1,4).map(Number);
+    else if(p[0] === 'LUT_1D_INPUT_RANGE') r1 = rng(p);
+    else if(p[0] === 'LUT_3D_INPUT_RANGE') r3 = rng(p);
     else if(/^[-+\d.]/.test(p[0])) vals.push(+p[0], +p[1], +p[2]);
+    else if(p[0] !== 'TITLE') unknown.add(p[0]);
   }
-  if(!(N >= 2 && N <= 129) || vals.length !== N*N*N*3 || vals.some(Number.isNaN)) throw new Error('Not a valid 3D .cube file');
-  return {N, vals: new Float32Array(vals), oddDomain: min.some(v => v !== 0) || max.some(v => v !== 1)};
+  const bad = m => { throw new Error(`Not a valid .cube file: ${m}`); };
+  if(vals.some(Number.isNaN)) bad('a number could not be read');
+  if(N3 && !(N3 >= 2 && N3 <= 129)) bad(`3D size ${N3} (2-129 allowed)`);
+  if(N1 && !(N1 >= 2 && N1 <= 65536)) bad(`1D size ${N1} (2-65536 allowed)`);
+  if(!N1 && !N3) bad('no LUT_3D_SIZE or LUT_1D_SIZE');
+  if(vals.length !== (N1 + N3*N3*N3)*3) bad(`${vals.length/3} entries, expected ${N1 + N3*N3*N3}`);
+  // with a shaper, DOMAIN_* (if any) belongs to the first table; the 3D's own range is LUT_3D_INPUT_RANGE
+  const d1 = r1 || dom || [[0,0,0],[1,1,1]], d3 = r3 || (N1 ? [[0,0,0],[1,1,1]] : dom || [[0,0,0],[1,1,1]]);
+  const unit = d => d[0].every(v => v === 0) && d[1].every(v => v === 1);
+  if(!N1 && unit(d3)) return {N: N3, vals: new Float32Array(vals), oddDomain: false, note: unknown.size ? `ignored: ${[...unknown].join(', ')}` : ''};
+  const t1 = N1 ? vals.slice(0, N1*3) : null, t3 = N3 ? new Float32Array(vals.slice(N1*3)) : null;
+  const norm = (v, d, c) => clamp((v - d[0][c]) / ((d[1][c] - d[0][c]) || 1), 0, 1);
+  const shape = (v, c) => { const f = norm(v, d1, c)*(N1-1), i = Math.min(Math.floor(f), N1-2), k = f-i; return t1[i*3+c]*(1-k) + t1[(i+1)*3+c]*k; };
+  const M = N3 || 65, out = new Float32Array(M*M*M*3); let o = 0; // 1D only: 65³ keeps steep log shapers smooth
+  for(let b=0; b<M; b++) for(let g=0; g<M; g++) for(let r=0; r<M; r++){
+    let c = [r, g, b].map(i => i/(M-1));
+    if(N1) c = c.map(shape);
+    if(N3) c = sampleLUT(t3, N3, c.map((v, k) => norm(v, d3, k)));
+    out[o++] = c[0]; out[o++] = c[1]; out[o++] = c[2];
+  }
+  const kind = N1 && N3 ? `1D shaper (${N1}) + 3D (${N3}³)` : N1 ? `1D (${N1}), baked to 65³` : `3D (${N3}³) with input range ${d3[0][0]}–${d3[1][0]}`;
+  const lost = [0,1,2].some(c => (N1 ? d1 : d3)[0][c] > 0 || (N1 ? d1 : d3)[1][c] < 1) ? '; input outside its range is clamped' : '';
+  return {N: M, vals: out, oddDomain: false, note: `Converted: ${kind}${lost}${unknown.size ? `; ignored: ${[...unknown].join(', ')}` : ''}`};
 }
 function clearLut(){ lutLoaded = false; libActive = ''; userLut = ID_LUT; uploadLUT(ID_LUT.N, ID_LUT.vals); $('#lutName').textContent = ''; dirty = true; }
 function applyCube(txt, name){
@@ -1981,18 +2091,34 @@ function neutralMean(px){
   let r = 1e-6, g = 1e-6, b = 1e-6; for(let i=0; i<n; i++){ r += c[i][1]; g += c[i][2]; b += c[i][3]; }
   return [r/n, g/n, b/n, (.2126*r+.7152*g+.0722*b)/n];
 }
-// Skin in the graded frame: soft qualifier around the 123 degree skin line in BT.709 Y'CbCr (display encoded),
-// weighted circular mean of hue. Null when too little of the frame is skin.
+// The one skin metric: hue angle in BT.709 Y'CbCr of the display-encoded colour (0 = +Cb, counter-clockwise),
+// against the 123 degree skin line. offset > 0: too yellow/green, < 0: too pink/red.
+const SKIN_LINE = 123;
+function skinHue(rgb){ const [r, g, b] = rgb, y = .2126*r+.7152*g+.0722*b, cb = (b-y)/1.8556, cr = (r-y)/1.5748;
+  let a = Math.atan2(cr, cb)*180/Math.PI; if(a < 0) a += 360;
+  return {angle: a, offset: ((a - SKIN_LINE) % 360 + 540) % 360 - 180, chroma: Math.hypot(cb, cr), luma: y}; }
+window.skinHue = skinHue;
+// Skin likelihood of one colour (0-1): hue near the line, skin-like saturation for its level, mid levels.
+// The skin overlay in the shader (u_guide 2) uses the same gates.
 const ss = (a, b, x) => { const t = clamp((x-a)/(b-a), 0, 1); return t*t*(3-2*t); };
-function skinStats(px, centre = 123){
-  let sx = 0, sy = 0, sw = 0, syy = 0, sc = 0;
-  for(let i=0; i<px.length; i+=4){ const r = px[i], g = px[i+1], b = px[i+2], y = .2126*r+.7152*g+.0722*b, cb = (b-y)/1.8556, cr = (r-y)/1.5748, ch = Math.hypot(cb, cr);
-    if(ch < .02) continue; const dh = Math.abs(((Math.atan2(cr, cb)*180/Math.PI - centre) % 360 + 540) % 360 - 180);
-    const w = (1-ss(25,45,dh)) * ss(.02,.05,ch)*(1-ss(.3,.45,ch)) * ss(.1,.2,y)*(1-ss(.85,.95,y)); if(!w) continue;
-    sx += w*cb/ch; sy += w*cr/ch; sw += w; syy += w*y; sc += w*ch; }
-  if(sw < .003*px.length/4) return null;
+function skinWeight(h){ const dh = Math.abs(h.offset), ch = h.chroma, y = h.luma, q = ch/Math.max(y, 1e-3);
+  return (1-ss(25,45,dh)) * ss(.02,.05,ch)*(1-ss(.3,.45,ch)) * ss(.1,.2,y)*(1-ss(.85,.95,y)) * ss(.07,.11,q)*(1-ss(.4,.55,q)); }
+// Skin in the graded frame (W x H scope pixels): the densest patch of skin-like pixels (the face, usually), then the
+// weighted circular mean hue inside a box twice its size. Null when no patch is at least a quarter skin.
+function skinStats(px, W = SW, H = SH){
+  const n = W*H, w = new Float32Array(n), hc = new Float32Array(n), hs = new Float32Array(n), I = new Float64Array((W+1)*(H+1));
+  for(let k=0; k<n; k++){ const h = skinHue([px[k*4], px[k*4+1], px[k*4+2]]); w[k] = h.chroma < .02 ? 0 : skinWeight(h);
+    hc[k] = Math.cos(h.angle*Math.PI/180); hs[k] = Math.sin(h.angle*Math.PI/180); }
+  for(let y=0; y<H; y++){ let row = 0; for(let x=0; x<W; x++){ row += w[y*W+x]; I[(y+1)*(W+1)+x+1] = I[y*(W+1)+x+1] + row; } }
+  const R = Math.max(2, Math.round(Math.min(W, H)*.08)), box = (x0, y0, x1, y1) => I[y1*(W+1)+x1] - I[y0*(W+1)+x1] - I[y1*(W+1)+x0] + I[y0*(W+1)+x0];
+  let best = -1, bx = 0, by = 0;
+  for(let y=R; y<H-R; y+=2) for(let x=R; x<W-R; x+=2){ const d = box(x-R, y-R, x+R, y+R); if(d > best){ best = d; bx = x; by = y; } }
+  if(best < 4*R*R*.25) return null;
+  let sx = 0, sy = 0, sw = 0, syy = 0;
+  for(let y=Math.max(0,by-2*R); y<Math.min(H,by+2*R); y++) for(let x=Math.max(0,bx-2*R); x<Math.min(W,bx+2*R); x++){ const k = y*W+x; if(w[k] <= .2) continue;
+    sx += w[k]*hc[k]; sy += w[k]*hs[k]; sw += w[k]; syy += w[k]*(.2126*px[k*4]+.7152*px[k*4+1]+.0722*px[k*4+2]); }
   let a = Math.atan2(sy, sx)*180/Math.PI; if(a < 0) a += 360;
-  return {hue: a, ire: 100*syy/sw, chroma: sc/sw, frac: 4*sw/px.length};
+  return {hue: a, ire: 100*syy/sw, at: [bx/W, by/H]};
 }
 function scopeNow(){ renderTo(scopeFB, SW, SH, srcTex, {}); return readScope(); }
 // Auto white balance: neutralise what should be grey (near-neutral pixels, refined over passes).
@@ -2069,7 +2195,11 @@ addEventListener('keydown', e => {
   if(e.key === '\\'){ if(!e.repeat && S.cmp !== 2){ peek = S.cmp; S.cmp = 2; syncView(); dirty = true; } return; } // hold to see the original
   if(e.shiftKey && k === 'w'){ S.wf = S.wf === 'parade' ? 'luma' : 'parade'; syncView(); dirty = true; return; }
   if(/^[1-7]$/.test(e.key)){ const p = STEPS[+e.key-1]; if(!$(`#tools [data-go="${p}"]`).matches('.noRes') || !document.body.classList.contains('resolve')) showPage(p); return; }
-  if(e.key === ' ' && video){ e.preventDefault(); togglePlay(); }
+  if(video && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && t.type !== 'range'){ e.preventDefault(); step((e.key === 'ArrowRight' ? 1 : -1)*(e.shiftKey ? Math.round(fps) : 1)); return; }
+  if(video && (k === 'j' || k === 'k' || k === 'l')){ shuttleKey(k); return; }
+  if(video && e.altKey && e.code === 'KeyX'){ clearIO(); return; }
+  if(video && !e.altKey && (k === 'i' || k === 'o')){ k === 'i' ? markIn() : markOut(); return; }
+  if(e.key === ' ' && video){ e.preventDefault(); stopShuttle(); togglePlay(); }
   else if(k === 'b'){ S.cmp = (S.cmp+1) % 3; syncView(); dirty = true; }
   else if(k === 'p' || k === 'u'){ setPicking(!picking); }
   else if(k === 'g' || k === 'r'){ setCG(!cgOn); }
@@ -2380,7 +2510,8 @@ function selfTest(){
 /* ---------- start ---------- */
 bakeCurves(); syncAll(); useChart(); commit();
 // First run: the chart renders underneath (scopes and self-tests need a source); the empty state covers it until real work starts.
-{ const hide = () => $('#empty').hidden = true, ss = setSource; setSource = (...a) => { hide(); return ss(...a); };
+document.body.classList.add('empty');
+{ const hide = () => { $('#empty').hidden = true; document.body.classList.remove('empty'); }, ss = setSource; setSource = (...a) => { hide(); return ss(...a); };
   $('#emptyOpen').onclick = () => $('#file').click(); $('#emptyChart').onclick = () => { hide(); useChart(); }; }
 
 /* ---------- DaVinci Resolve node: the Grainhouse OFX plugin opens the app on its input frame ---------- */
@@ -2435,8 +2566,8 @@ function frame(){
   if(video){
     if(video.readyState >= 2 && !video.paused){ uploadSource(video); dirty = true; }
     if(document.activeElement !== $('#scrub')) $('#scrub').value = video.currentTime;
-    $('#tc').textContent = fmtTime(video.currentTime);
   }
+  transportTick();
   if(dirty){ dirty = false; draw(); }
   requestAnimationFrame(frame);
 }
