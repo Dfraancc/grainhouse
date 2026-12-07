@@ -1,0 +1,86 @@
+// Skin / exposure / match measurement harness. Load into index.html served on localhost:
+//   await import('/tools/harness/harness.js')  then  await GH.run(['none','awb','auto'])
+// Uses the real engine (setSource, renderTo, readScope). Face boxes come from faces.json (macOS Vision).
+const LW = [.2126, .7152, .0722];
+const ycc = (r, g, b) => { const y = LW[0]*r + LW[1]*g + LW[2]*b; return [y, (b-y)/1.8556, (r-y)/1.5748]; };
+const ang = (cb, cr) => { let a = Math.atan2(cr, cb)*180/Math.PI; return a < 0 ? a + 360 : a; };
+const enc = v => Math.pow(Math.min(Math.max(v, 0), 1), 1/2.4), dec = v => Math.pow(Math.min(Math.max(v, 0), 1), 2.4);
+
+// Degradations in scene linear. pink/green/warm/cool are WB casts; under/over are exposure; log is generic-log encoded.
+const VARIANTS = {
+  orig: {g:[1,1,1]}, pink: {g:[1.10,.86,1.04]}, green: {g:[.90,1.10,.88]}, warm: {g:[1.18,1,.78]}, cool: {g:[.84,1,1.22]},
+  under: {g:[1,1,1], ev:-2}, over: {g:[1,1,1], ev:1.5}, log: {g:[1,1,1], log:true}, pinklog: {g:[1.08,.9,1.02], log:true, ev:-.7},
+};
+// black-and-white photo and a stylised magenta-lit one: no natural skin to measure
+const SKIP = ['u1522075469751-3a6694fb2f61.jpg', 'u1534528741775-53994a69daeb.jpg'];
+const CHIP = [.18, .9]; // linear grey and white patches pasted bottom-left before the cast
+
+async function loadImg(src){ const im = new Image(); im.src = src; await im.decode(); return im; }
+function makeVariant(im, v){
+  const W = 640, H = Math.round(W*im.naturalHeight/im.naturalWidth), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0, W, H);
+  const s = Math.round(W*.06); CHIP.forEach((l, i) => { const e = Math.round(enc(l)*255); x.fillStyle = `rgb(${e},${e},${e})`; x.fillRect(4 + i*(s+4), H-s-4, s, s); });
+  const d = x.getImageData(0, 0, W, H), p = d.data, k = Math.pow(2, v.ev || 0);
+  for(let i = 0; i < p.length; i += 4) for(let j = 0; j < 3; j++){
+    const l = dec(p[i+j]/255)*v.g[j]*k;
+    p[i+j] = Math.round(255*(v.log ? Math.min(Math.max(Math.log2(Math.max(l, 1e-5)/.18)/16 + .41, 0), 1) : enc(l)));
+  }
+  x.putImageData(d, 0, 0); return {c, W, H, chipBox:[4, H-s-4, s]};
+}
+
+// Display-referred metrics of the graded frame (scope buffer, gl bottom-up rows).
+function measure(face, V){
+  renderTo(scopeFB, SW, SH, srcTex, {}); const px = readScope();
+  const at = (u, v) => { const X = Math.min(SW-1, Math.floor(u*SW)), Y = Math.min(SH-1, Math.floor((1-v)*SH)), i = (Y*SW+X)*4; return [px[i], px[i+1], px[i+2]]; };
+  // skin: cheeks and nose band of the face box (above the mouth, below the eyes); independent of the app's qualifier
+  const [fx, fy, fw, fh] = face; let sx = 0, sy = 0, yy = 0, n = 0, cs = 0;
+  for(let v = fy + fh*.42; v < fy + fh*.68; v += 1/SH) for(let u = fx + fw*.22; u < fx + fw*.78; u += 1/SW){
+    const [y, cb, cr] = ycc(...at(u, v)), c = Math.hypot(cb, cr); if(y < .1 || y > .97 || c < .01) continue;
+    sx += cb/c; sy += cr/c; yy += y; cs += c; n++;
+  }
+  const chip = l => { const [x0, y0, s] = V.chipBox, m = [0,0,0]; let k = 0;
+    for(let v = (y0+s*.25)/V.H; v < (y0+s*.75)/V.H; v += 1/SH) for(let u = (x0+s*.25 + l*(s+4))/V.W; u < (x0+s*.75 + l*(s+4))/V.W; u += 1/SW){ const q = at(u, v); m[0]+=q[0]; m[1]+=q[1]; m[2]+=q[2]; k++; }
+    const [y, cb, cr] = ycc(m[0]/k, m[1]/k, m[2]/k); return {ire: +(100*y).toFixed(1), chroma: +(100*Math.hypot(cb, cr)).toFixed(2)}; };
+  let clip = 0; for(let i = 0; i < SW*SH*4; i += 4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) clip++;
+  return {skinAng: +ang(sx, sy).toFixed(1), skinIRE: +(100*yy/n).toFixed(1), skinChroma: +(100*cs/n).toFixed(2), grey: chip(0), white: chip(1), clip: +(100*clip/(SW*SH)).toFixed(2)};
+}
+
+const ALGOS = {
+  none: () => {},
+  awb: () => fitTo([1,1,1,1], false),
+  wb: () => autoWB(),
+  wbskin: () => { autoWB(); autoSkin(); },
+  auto: () => autoBase(), // the app's one-click base correction (exposure, WB, skin)
+};
+
+export async function run(algos = ['none'], variants = Object.keys(VARIANTS), only = null){
+  const faces = await (await fetch('/tools/harness/faces.json')).json(), rows = [];
+  for(const [f, boxes] of Object.entries(faces)){
+    if(only && !only.includes(f)) continue;
+    if(SKIP.includes(f)) continue;
+    const im = await loadImg('/tools/harness/img/' + f);
+    for(const vn of variants){
+      const V = makeVariant(im, VARIANTS[vn]);
+      for(const a of algos){
+        Object.assign(S, DEF, {legal:0, input: VARIANTS[vn].log ? 1 : 0, tone: VARIANTS[vn].log ? 1 : 0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
+        setSource(V.c, V.W, V.H);
+        const name = typeof a === 'string' ? a : a.name; (typeof a === 'string' ? ALGOS[a] : a)();
+        rows.push({img: f.slice(1, 14), v: vn, a: name, ...measure(boxes[0], V), exp: +S.exp.toFixed(2), temp: +S.temp.toFixed(2), tint: +S.tint.toFixed(2), skinRot: S.skinRot});
+      }
+    }
+  }
+  return rows;
+}
+// Score a set of rows: skin angle error vs 123, skin IRE band, grey chip chroma.
+export function score(rows){
+  const by = {}; for(const r of rows){ const k = r.a; (by[k] = by[k] || []).push(r); }
+  const out = {};
+  for(const [k, rs] of Object.entries(by)){
+    const e = rs.map(r => Math.abs(r.skinAng - 123)), g = rs.map(r => r.grey.chroma), ire = rs.map(r => r.skinIRE);
+    const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+    out[k] = {n: rs.length, angErrMed: +med(e).toFixed(1), angErrMax: +Math.max(...e).toFixed(1), within5: rs.filter(r => Math.abs(r.skinAng-123) <= 5).length,
+      greyChromaMed: +med(g).toFixed(2), greyChromaMax: +Math.max(...g).toFixed(2), ireIn40_75: ire.filter(v => v >= 40 && v <= 75).length, clipMed: +med(rs.map(r => r.clip)).toFixed(2)};
+  }
+  return out;
+}
+window.GH = {run, score, VARIANTS};
