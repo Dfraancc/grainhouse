@@ -350,6 +350,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
         <button class="tab" data-k="HS" title="Hue vs saturation">H/S</button>
         <button class="tab" data-k="HL" title="Hue vs luminance">H/L</button>
         <button class="tab" data-k="LS" title="Luma vs saturation">L/S</button>
+        <button class="tab" data-k="SS" title="Saturation vs saturation">S/S</button>
       </div>
       <div class="cwrap"><canvas id="cc" tabindex="0" aria-label="Curve editor"></canvas></div>
       <div class="cfoot">
@@ -829,6 +830,56 @@ function tex2D(filter){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D
 const srcTex = tex2D(gl.LINEAR);
 function uploadSource(el){ gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+// The browser hands <img> pixels to WebGL as 8 bits, so 16-bit PNG and TIFF stills are decoded here and uploaded as half float.
+// shortcut: no interlaced PNG, tiled / LZW / planar / rotated / float TIFF, and no ICC conversion; those return null and open in 8 bits.
+async function decode16(u){
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const out = (w, h, ch, get) => { const d = new Float32Array(w*h*4); // get(sample index, row from top); GL rows are bottom-up
+    for(let y=0; y<h; y++) for(let x=0; x<w; x++){ const o = ((h-1-y)*w + x)*4, grey = ch < 3;
+      for(let k=0; k<3; k++) d[o+k] = get(x*ch + (grey ? 0 : k), y)/65535;
+      d[o+3] = 1; }
+    return {w, h, data:d}; };
+  const fits = (w, h) => w > 0 && h > 0 && w <= MAXT && h <= MAXT;
+  if(dv.getUint32(0) === 0x89504e47){
+    const w = dv.getUint32(16), h = dv.getUint32(20), ch = {0:1, 2:3, 4:2, 6:4}[u[25]];
+    if(u[24] !== 16 || u[28] || !ch || !fits(w, h)) return null;
+    const idat = [];
+    for(let p=8; p+12 <= u.length; p += 12 + dv.getUint32(p)) if(dv.getUint32(p+4) === 0x49444154) idat.push(u.subarray(p+8, p+8+dv.getUint32(p)));
+    const raw = await inflate(new Uint8Array(await new Blob(idat).arrayBuffer())), bpp = ch*2, n = w*bpp;
+    if(raw.length < (n+1)*h) return null;
+    const px = new Uint8Array(n*h);
+    for(let y=0; y<h; y++){ const f = raw[y*(n+1)];
+      for(let i=0; i<n; i++){ const o = y*n+i, a = i >= bpp ? px[o-bpp] : 0, b = y ? px[o-n] : 0, c = y && i >= bpp ? px[o-n-bpp] : 0;
+        const pa = Math.abs(b-c), pb = Math.abs(a-c), pc = Math.abs(a+b-2*c);
+        px[o] = raw[y*(n+1)+1+i] + [0, a, b, (a+b)>>1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]; } }
+    return out(w, h, ch, (s, y) => px[y*n+s*2]*256 + px[y*n+s*2+1]);
+  }
+  const le = u[0] === 0x49 && u[1] === 0x49;
+  if(!(le || (u[0] === 0x4d && u[1] === 0x4d)) || dv.getUint16(2, le) !== 42) return null;
+  const tags = {}, ifd = dv.getUint32(4, le);
+  for(let i=0, n=dv.getUint16(ifd, le); i<n; i++){ const e = ifd+2+i*12, type = dv.getUint16(e+2, le), count = dv.getUint32(e+4, le), size = {3:2, 4:4}[type];
+    if(!size || count > 65536) continue;
+    const at = size*count > 4 ? dv.getUint32(e+8, le) : e+8;
+    tags[dv.getUint16(e, le)] = Array.from({length:count}, (_, j) => type === 3 ? dv.getUint16(at+j*2, le) : dv.getUint32(at+j*4, le)); }
+  const tag = (t, d) => tags[t] ? tags[t][0] : d;
+  const w = tag(256), h = tag(257), ch = tag(277, 1), comp = tag(259, 1), pred = tag(317, 1), rps = Math.min(tag(278, h), h);
+  if(!fits(w, h) || tag(258) !== 16 || ![1, 8, 32946].includes(comp) || ![1, 2].includes(tag(262)) || tag(284, 1) !== 1 || tag(274, 1) !== 1 || tag(339, 1) !== 1 || !tags[273]) return null;
+  const px = new Uint16Array(w*h*ch);
+  for(let s=0; s<tags[273].length; s++){
+    let b = u.subarray(tags[273][s], tags[273][s] + tags[279][s]); if(comp !== 1) b = await inflate(b);
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), rows = Math.min(rps, h - s*rps);
+    for(let y=0; y<rows; y++) for(let i=0; i<w*ch; i++){ const o = (s*rps+y)*w*ch + i;
+      px[o] = v.getUint16((y*w*ch+i)*2, le) + (pred === 2 && i >= ch ? px[o-ch] : 0); }
+  }
+  return out(w, h, ch, (s, y) => px[y*w*ch+s]);
+}
+// A 16-bit still as {w, h, upload}, or null: let <img> open the file.
+async function load16(f){
+  if(!hasFloatRT || !/\.(png|tiff?)$/i.test(f.name)) return null;
+  let s = null; try { s = await decode16(new Uint8Array(await f.arrayBuffer())); } catch(e){ console.warn('16-bit decode:', e.message); }
+  return s && {w:s.w, h:s.h, upload: () => { gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, s.w, s.h, 0, gl.RGBA, gl.FLOAT, s.data); }};
+}
 function floatTex(w,h,data){ const t=tex2D(gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,data); return t; }
 function target(tex){ const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0); return fb; }
@@ -1114,13 +1165,13 @@ function drawScopes(){
   const HR = Math.min(H, 192); // fewer rows than 8-bit levels, then scaled up: no comb of empty rows
   const ar = new Float32Array(W*HR), ag = new Float32Array(W*HR), ab = new Float32Array(W*HR);
   const dV = sizeCanvas(vsc), V = vsc.width, vacc = new Float32Array(V*V), vcol = new Float32Array(V*V*3);
-  const hr = new Float32Array(256), hg = new Float32Array(256), hb = new Float32Array(256), hy = new Float32Array(256), hh = new Float32Array(256);
+  const hr = new Float32Array(256), hg = new Float32Array(256), hb = new Float32Array(256), hy = new Float32Array(256), hh = new Float32Array(256), hs = new Float32Array(256);
   const third = Math.floor(W/3), vr = V*.45/.5*vz; let skN = 0, skH = 0;
   for(let y=0; y<h; y++) for(let x=0; x<w; x++){
     const i = (y*w+x)*4, r = clamp(px[i],0,1), g = clamp(px[i+1],0,1), b = clamp(px[i+2],0,1);
     const Y = .2126*r+.7152*g+.0722*b;
     hr[Math.round(r*255)]++; hg[Math.round(g*255)]++; hb[Math.round(b*255)]++; hy[Math.round(Y*255)]++;
-    const [hu, sa, va] = rgb2hsv(r,g,b); hh[Math.round(hu*255)] += sa;
+    const [hu, sa, va] = rgb2hsv(r,g,b); hh[Math.round(hu*255)] += sa; hs[Math.round(sa*255)]++;
     if(hu>.015 && hu<.12 && sa>.12 && sa<.75 && va>.15){ skN++; skH += hu; }
     if(GS) continue;
     // split each sample between the two nearest rows, so smooth gradients don't alias into stripes
@@ -1130,7 +1181,7 @@ function drawScopes(){
     const [cb, cr] = cbcr(r,g,b), vx = Math.round(V/2 + cb*vr), vy = Math.round(V/2 - cr*vr);
     if(vx>=0 && vx<V && vy>=0 && vy<V){ const k = vy*V+vx; vacc[k]++; vcol[k*3]+=r; vcol[k*3+1]+=g; vcol[k*3+2]+=b; }
   }
-  HIST = {Y:hy, R:hr, G:hg, B:hb, H:hh, skin: skN/(w*h) > .005 ? skH/skN : -1};
+  HIST = {Y:hy, R:hr, G:hg, B:hb, H:hh, S:hs, skin: skN/(w*h) > .005 ? skH/skN : -1};
   const src = GS ? scopeSource(WC) : null;
   if(GS) wf.putImageData(gpuScope(src, parade ? 1 : 0, WC, H, parade ? 2.1 : .7, 8), 0, 0);
   else {
@@ -1230,7 +1281,7 @@ let SKINST = null;
 
 /* ---------- curve editor ---------- */
 const cc = $('#cc'), cx = cc.getContext('2d');
-const CCOL = {Y:'#ededed', R:'#e5484d', G:'#4cc38a', B:'#4c8dff', HH:'#ededed', HS:'#ededed', HL:'#ededed', LS:'#ededed'};
+const CCOL = {Y:'#ededed', R:'#e5484d', G:'#4cc38a', B:'#4c8dff', HH:'#ededed', HS:'#ededed', HL:'#ededed', LS:'#ededed', SS:'#ededed'};
 const PAD = 16;
 let ck = 'Y', sel = -1, cdrag = null, chover = null;
 function cgeom(){ const r = cc.getBoundingClientRect(); return {r, w:r.width, h:r.height, iw:r.width-2*PAD, ih:r.height-2*PAD}; }
@@ -1241,16 +1292,17 @@ function fmtCurve(k, x, y){
   if(k === 'HS') return `${Math.round(x*360)}°  →  ×${(2*y).toFixed(3)}`;
   if(k === 'HL'){ const s = (y-.5)*2; return `${Math.round(x*360)}°  →  ${s>=0?'+':''}${s.toFixed(2)} stop`; }
   if(k === 'LS') return `luma ${x.toFixed(3)}  →  ×${(2*y).toFixed(3)}`;
+  if(k === 'SS') return `sat ${x.toFixed(3)}  →  ×${(2*y).toFixed(3)}`;
   return `${x.toFixed(4)}  →  ${y.toFixed(4)}`;
 }
 function drawCurves(){
   const d = sizeCanvas(cc), g = cgeom(); cx.setTransform(d,0,0,d,0,0);
   cx.fillStyle = '#121214'; cx.fillRect(0,0,g.w,g.h);
   cx.fillStyle = '#0c0c0d'; cx.fillRect(PAD, PAD, g.iw, g.ih);
-  const tone = !(ck in {HH:1,HS:1,HL:1,LS:1});
+  const tone = !(ck in {HH:1,HS:1,HL:1,LS:1,SS:1});
   // histogram of the graded frame behind the curve
   if(HIST && !(ck in {HH:1,HS:1,HL:1})){
-    const hist = ck in {HH:1,HS:1,HL:1} ? HIST.H : ck === 'LS' ? HIST.Y : HIST[ck];
+    const hist = ck in {HH:1,HS:1,HL:1} ? HIST.H : ck === 'LS' ? HIST.Y : ck === 'SS' ? HIST.S : HIST[ck];
     // smoothed (8-bit sources leave a comb) and square-root scaled, so one flat patch does not flatten the rest
     const h = Float32Array.from(hist); for(let r=0; r<3; r++){ const t = h.slice(); for(let i=1; i<255; i++) h[i] = (t[i-1] + 2*t[i] + t[i+1])/4; }
     let mx = 1; for(let i=2; i<254; i++) mx = Math.max(mx, h[i]);
@@ -1275,12 +1327,12 @@ function drawCurves(){
   // axis strip: hue spectrum or grey ramp
   if(!tone){
     for(let i=0; i<g.iw; i++){
-      cx.fillStyle = ck === 'LS' ? `hsl(0,0%,${i/g.iw*100}%)` : `hsl(${i/g.iw*360},65%,55%)`;
+      cx.fillStyle = ck === 'LS' ? `hsl(0,0%,${i/g.iw*100}%)` : ck === 'SS' ? `hsl(25,${i/g.iw*100}%,55%)` :`hsl(${i/g.iw*360},65%,55%)`;
       cx.fillRect(PAD+i, g.h-PAD+4, 1.5, 4);
     }
   }
   if(S.guide === 1 && tone) drawExpoGuide(g);
-  if(S.guide === 2 && ck !== 'LS' && !tone) drawSkinGuide(g);
+  if(S.guide === 2 && ck !== 'LS' && ck !== 'SS' && !tone) drawSkinGuide(g);
   // reference: identity diagonal or neutral line
   cx.strokeStyle = 'rgba(237,237,237,.1)'; cx.beginPath();
   if(tone){ cx.moveTo(PAD, g.h-PAD); cx.lineTo(g.w-PAD, PAD); } else { cx.moveTo(PAD, Math.round(PAD+g.ih/2)+.5); cx.lineTo(g.w-PAD, Math.round(PAD+g.ih/2)+.5); }
@@ -1521,8 +1573,10 @@ async function openFile(f){
     v.onseeked = () => { uploadSource(v); dirty = true; };
     v.onerror = () => status('This video codec cannot be decoded here. Try H.264 or HEVC in .mp4 / .mov');
   } else {
+    const deep = await load16(f);
+    if(deep){ URL.revokeObjectURL(url); setSource(null, deep.w, deep.h, deep.upload); return status(`${f.name}  ·  ${deep.w}×${deep.h}  ·  16-bit`); }
     const img = new Image();
-    img.onload = () => { setSource(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); status(`${f.name}  ·  ${img.naturalWidth}×${img.naturalHeight}`); };
+    img.onload =() => { setSource(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); status(`${f.name}  ·  ${img.naturalWidth}×${img.naturalHeight}`); };
     img.onerror = () => status('This image format cannot be opened. Use JPG, PNG, TIFF, HEIC or WebP');
     img.src = url;
   }
@@ -2062,9 +2116,13 @@ function exportPNG(){ // full grade and effects at full resolution, without over
 async function batchExport(files){
   stopVideo(); const q = pq; pq = 1; let n = 0;
   for(const f of files){
-    const url = URL.createObjectURL(f), img = new Image(); img.src = url;
-    try { await img.decode(); } catch { status(`Skipped ${f.name}: this format cannot be opened`); continue; } finally { URL.revokeObjectURL(url); }
-    S.legal = 0; setSource(img, img.naturalWidth, img.naturalHeight);
+    const deep = await load16(f);
+    if(deep){ S.legal = 0; setSource(null, deep.w, deep.h, deep.upload); }
+    else {
+      const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+      try { await img.decode(); } catch { status(`Skipped ${f.name}: this format cannot be opened`); continue; } finally { URL.revokeObjectURL(url); }
+      S.legal = 0; setSource(img, img.naturalWidth, img.naturalHeight);
+    }
     renderTo(null, cv.width, cv.height, srcTex, {spatial:true, seed, dither:true});
     download(await new Promise(r => cv.toBlob(r, 'image/png')), f.name.replace(/\.[^.]+$/, '') + '_grainhouse.png'); n++;
   }
@@ -2203,11 +2261,12 @@ function cdlOf(){
   return {slope, offset, power, sat: E.sat, lost: [...lost]};
 }
 function exportCDL(kind){
-  const c = cdlOf(), f = a => a.map(v => v.toFixed(6)).join(' ');
+  const c = cdlOf(), n = v => (Number.isFinite(v) ? v : 0).toFixed(6).replace(/^-(0\.0+)$/, '$1'), f = a => a.map(n).join(' ');
+  c.slope = c.slope.map(v => Math.max(0, v)); c.sat = Math.max(0, c.sat); // ASC CDL v1.2: slope and saturation must be >= 0
   const desc = c.lost.length ? `\n    <Description>Not carried by CDL: ${c.lost.join(', ')}</Description>` : '';
   const cc = `<ColorCorrection id="grainhouse">${desc}\n    <Description>Apply to display-referred Rec.709 (gamma 2.4), after the camera conversion</Description>
     <SOPNode>\n      <Slope>${f(c.slope)}</Slope>\n      <Offset>${f(c.offset)}</Offset>\n      <Power>${f(c.power)}</Power>\n    </SOPNode>
-    <SatNode>\n      <Saturation>${c.sat.toFixed(6)}</Saturation>\n    </SatNode>\n  </ColorCorrection>`;
+    <SatNode>\n      <Saturation>${n(c.sat)}</Saturation>\n    </SatNode>\n  </ColorCorrection>`;
   const xml = kind === 'cc' ? `<?xml version="1.0" encoding="UTF-8"?>\n${cc.replace('<ColorCorrection ', '<ColorCorrection xmlns="urn:ASC:CDL:v1.01" ')}\n`
     : `<?xml version="1.0" encoding="UTF-8"?>\n<ColorDecisionList xmlns="urn:ASC:CDL:v1.01">\n  <ColorDecision>\n  ${cc}\n  </ColorDecision>\n</ColorDecisionList>\n`;
   download(new Blob([xml], {type:'application/xml'}), `grainhouse.${kind}`);
@@ -2576,7 +2635,10 @@ async function applyToResolve(){
   if(location.search.includes('autoapply')){ // end-to-end test: sample colours and what the live shader makes of them
     const K = 256, c = new Float32Array(K*4); let r = 3; const rand = () => (r = (r*16807) % 2147483647) / 2147483647;
     for(let i=0; i<K; i++) c.set([rand(), rand(), rand(), 1], i*4);
-    msg.probe = JSON.stringify({colors: [...c], expected: [...shade(c, K, 1)]});
+    const expected = [...shade(c, K, 1)];
+    renderTo(scopeFB, SW, SH, srcTex, {}); // view: RGB near the top, then near the bottom, as the viewer shows them
+    const view = [.75, .25].flatMap(v => [...readScope(SW>>1, Math.floor(v*SH), 1, 1)].slice(0, 3)); dirty = true;
+    msg.probe = JSON.stringify({colors: [...c], expected, view});
   }
   bridge.resolve.postMessage(msg);
 }
