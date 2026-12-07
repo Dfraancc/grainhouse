@@ -50,6 +50,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             : CommandLine.arguments.contains("--autoapply") ? "app&resolve&autoapply" : "app&resolve"
         if resolveDir != nil { window.title = "Grainhouse · DaVinci Resolve node" }
         web.loadFileURL(comps.url!, allowingReadAccessTo: page.deletingLastPathComponent())
+        if let dir = resolveDir { startHeartbeat(dir) }
+    }
+
+    // The node waits for this editor. app.pid lets it kill a hung editor; "alive" is rewritten every 2 s only while
+    // both the app and the page answer, so a stuck main thread or web process lets it go stale and the node gives up.
+    func startHeartbeat(_ dir: URL) {
+        try? String(getpid()).write(to: dir.appendingPathComponent("app.pid"), atomically: true, encoding: .utf8)
+        let alive = dir.appendingPathComponent("alive")
+        let beat = { try? Data().write(to: alive) }
+        beat()
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.web.evaluateJavaScript("1") { _, err in if err == nil { beat() } }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }

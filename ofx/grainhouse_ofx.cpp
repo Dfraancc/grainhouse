@@ -62,7 +62,8 @@ class GrainhousePlugin : public OFX::ImageEffect {
     std::mutex m_;
     std::string lutText_;             // the param text that lut_ was decoded from
     std::shared_ptr<const Lut> lut_;  // null: no grade yet, pass through
-    Frame cache_;                     // last rendered input, used if the host gives no image in the button action
+    Frame cache_;                     // input grabbed by render() on request, if the host gives no image in the button action
+    bool wantFrame_ = false;          // set by the button when the host gave no image: the next render grabs one
 
 public:
     explicit GrainhousePlugin(OfxImageEffectHandle h) : ImageEffect(h) {
@@ -90,7 +91,8 @@ public:
         if (!dst || !src) OFX::throwSuiteStatusException(kOfxStatFailed);
         if (src->getPixelDepth() != OFX::eBitDepthFloat || src->getPixelComponents() != OFX::ePixelComponentRGBA)
             OFX::throwSuiteStatusException(kOfxStatErrImageFormat);
-        { Frame f = grab(*src); std::lock_guard<std::mutex> lock(m_); cache_ = std::move(f); }
+        { std::lock_guard<std::mutex> lock(m_); // grab only on request: a full-frame copy per render would slow playback
+          if (wantFrame_) { cache_ = grab(*src); wantFrame_ = false; } }
         auto lut = currentLut();
         float amt = (float)amount_->getValueAtTime(args.time);
         OfxRectI w = args.renderWindow;
@@ -120,8 +122,8 @@ public:
             std::unique_ptr<OFX::Image> img(src_->fetchImage(args.time));
             if (img && img->getPixelDepth() == OFX::eBitDepthFloat && img->getPixelComponents() == OFX::ePixelComponentRGBA) f = grab(*img);
         } catch (...) {}
-        if (f.w == 0) { std::lock_guard<std::mutex> lock(m_); f = cache_; }
-        if (f.w == 0) { sendMessage(OFX::Message::eMessageError, "", "Grainhouse: no frame yet. Show a frame of the clip in the viewer, then try again."); return; }
+        if (f.w == 0) { std::lock_guard<std::mutex> lock(m_); f = std::move(cache_); cache_ = Frame(); if (f.w == 0) wantFrame_ = true; }
+        if (f.w == 0) { sendMessage(OFX::Message::eMessageError, "", "Grainhouse: no frame yet. Move the playhead one frame, then press Open full editor again."); return; }
 
         const char *home = getenv("HOME");
         fs::path dir = fs::path(home ? home : "/tmp") / "Library/Application Support/Grainhouse/resolve" /
@@ -145,13 +147,37 @@ public:
         std::vector<char *> cargv;
         for (auto &a : argv) cargv.push_back(a.data());
         cargv.push_back(nullptr);
-        pid_t pid; int status = 0, w = -1;
-        bool spawned = posix_spawn(&pid, cargv[0], nullptr, nullptr, cargv.data(), environ) == 0;
-        if (spawned) do { w = waitpid(pid, &status, 0); } while (w < 0 && errno == EINTR);
-        // Resolve ignores SIGCHLD, so waitpid blocks until open exits and then fails with ECHILD: no status to check.
-        bool noStatus = w < 0 && errno == ECHILD;
-        if (noStatus) while (kill(pid, 0) == 0) usleep(100000); // in case waitpid returned before open exited
-        if (!spawned || (!noStatus && (w < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0))) {
+        pid_t pid;
+        if (posix_spawn(&pid, cargv[0], nullptr, nullptr, cargv.data(), environ) != 0) {
+            sendMessage(OFX::Message::eMessageError, "", "Grainhouse: cannot start /usr/bin/open.");
+            fs::remove_all(dir, ec);
+            return;
+        }
+        // Wait for the editor, but never on a hung one: it rewrites "alive" every 2 s while it answers (app/main.swift).
+        // Resolve ignores SIGCHLD, so open may leave no status to read: then liveness is all we can check.
+        int status = 0;
+        bool exited = false, failed = false, hung = false;
+        auto t0 = std::chrono::steady_clock::now();
+        auto age = [&](const fs::path &p) { // seconds since p changed, or since launch if it does not exist yet
+            std::error_code e; auto t = fs::last_write_time(p, e);
+            if (e) return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            return std::chrono::duration<double>(fs::file_time_type::clock::now() - t).count(); };
+        while (!exited) {
+            pid_t w = waitpid(pid, &status, WNOHANG);
+            if (w == pid) { exited = true; failed = !WIFEXITED(status) || WEXITSTATUS(status) != 0; break; }
+            if (w < 0 && errno != EINTR && kill(pid, 0) != 0) { exited = true; break; } // ECHILD: gone, no status
+            if (age(dir / "alive") > (fs::exists(dir / "alive") ? 20 : 60)) { hung = true; break; } // 60 s to start up
+            usleep(100000);
+        }
+        if (hung) {
+            pid_t app = (pid_t)atoi(readFile(dir / "app.pid").c_str());
+            if (app > 1) kill(app, SIGKILL);
+            kill(pid, SIGTERM);
+            sendMessage(OFX::Message::eMessageError, "", "Grainhouse: the editor stopped responding and was closed. The node is unchanged.");
+            fs::remove_all(dir, ec);
+            return;
+        }
+        if (failed && !fs::exists(dir / "result.lut")) {
             sendMessage(OFX::Message::eMessageError, "", "Grainhouse: cannot open Grainhouse.app. Install it in /Applications.");
             fs::remove_all(dir, ec);
             return;
