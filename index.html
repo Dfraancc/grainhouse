@@ -841,11 +841,15 @@ async function decode16(u){
       d[o+3] = 1; }
     return {w, h, data:d}; };
   const fits = (w, h) => w > 0 && h > 0 && w <= MAXT && h <= MAXT;
+  // any other embedded profile goes to <img>, which converts it (8 bit, but the right colour). v4 profiles name themselves in UTF-16.
+  const isSRGB = icc => new TextDecoder('latin1').decode(icc).replaceAll('\0', '').includes('sRGB');
   if(dv.getUint32(0) === 0x89504e47){
     const w = dv.getUint32(16), h = dv.getUint32(20), ch = {0:1, 2:3, 4:2, 6:4}[u[25]];
     if(u[24] !== 16 || u[28] || !ch || !fits(w, h)) return null;
     const idat = [];
-    for(let p=8; p+12 <= u.length; p += 12 + dv.getUint32(p)) if(dv.getUint32(p+4) === 0x49444154) idat.push(u.subarray(p+8, p+8+dv.getUint32(p)));
+    for(let p=8; p+12 <= u.length; p += 12 + dv.getUint32(p)){ const type = dv.getUint32(p+4), d = u.subarray(p+8, p+8+dv.getUint32(p));
+      if(type === 0x49444154) idat.push(d);
+      if(type === 0x69434350 && !isSRGB(await inflate(d.subarray(d.indexOf(0)+2)))) return null; } // iCCP: <img> converts it
     const raw = await inflate(new Uint8Array(await new Blob(idat).arrayBuffer())), bpp = ch*2, n = w*bpp;
     if(raw.length < (n+1)*h) return null;
     const px = new Uint8Array(n*h);
@@ -859,6 +863,7 @@ async function decode16(u){
   if(!(le || (u[0] === 0x4d && u[1] === 0x4d)) || dv.getUint16(2, le) !== 42) return null;
   const tags = {}, ifd = dv.getUint32(4, le);
   for(let i=0, n=dv.getUint16(ifd, le); i<n; i++){ const e = ifd+2+i*12, type = dv.getUint16(e+2, le), count = dv.getUint32(e+4, le), size = {3:2, 4:4}[type];
+    if(dv.getUint16(e, le) === 34675 && !isSRGB(u.subarray(dv.getUint32(e+8, le), dv.getUint32(e+8, le) + count))) return null; // ICC profile
     if(!size || count > 65536) continue;
     const at = size*count > 4 ? dv.getUint32(e+8, le) : e+8;
     tags[dv.getUint16(e, le)] = Array.from({length:count}, (_, j) => type === 3 ? dv.getUint16(at+j*2, le) : dv.getUint32(at+j*4, le)); }
@@ -1106,7 +1111,7 @@ function scopeSource(cols){
   renderTo(t.fb, w, h, srcTex, {}); return t;
 }
 function gpuScope(src, mode, W, H, k, spp){ // spp: samples per source pixel
-  const K = [4, 4, 32, 64][mode], acc = scopeTarget('acc'+mode, W, H*K, ACC);
+  const K = Math.min([4, 4, 32, 64][mode], Math.floor(MAXT/H)), acc =scopeTarget('acc'+mode, W, H*K, ACC);
   gl.bindFramebuffer(gl.FRAMEBUFFER, acc.fb); gl.viewport(0,0,W,H); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(ptProg); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
   gl.uniform1i(PL(ptProg,'u_img'), 0); gl.uniform2i(PL(ptProg,'u_size'), src.w, src.h); gl.uniform1i(PL(ptProg,'u_mode'), mode);
@@ -2198,12 +2203,15 @@ function autoSkin(){
   for(let it=0; it<2; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + 123 - s.hue, -30, 30); }
   return s0;
 }
-// Auto exposure in stops: the frame's log-average (display linear) to a target key.
-const AE_KEY = .18;
+// Auto exposure in stops. With skin in frame: skin to AE_SKIN (60 IRE, display) in scene linear. Without: the
+// log-average to key .18, capped at 2 stops (dark backgrounds otherwise push highlights to clip).
+const AE_KEY = .18, AE_SKIN = .60;
 function autoExposure(){
-  for(let it=0; it<3; it++){ const px = scopeNow(); let s = 0, n = 0;
-    for(let i=0; i<px.length; i+=4){ const y = .2126*px[i]+.7152*px[i+1]+.0722*px[i+2]; s += Math.log(Math.pow(clamp(y,0,1),2.4) + 1e-4); n++; }
-    S.exp = clamp(S.exp + Math.log2(AE_KEY/Math.exp(s/n)), -4, 4); }
+  for(let it=0; it<4; it++){ const px = scopeNow(), s = skinStats(px);
+    if(s){ S.exp = clamp(S.exp + .8*Math.log2(Math.pow(AE_SKIN, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); continue; }
+    let l = 0, n = 0;
+    for(let i=0; i<px.length; i+=4){ const y = .2126*px[i]+.7152*px[i+1]+.0722*px[i+2]; l += Math.log(Math.pow(clamp(y,0,1),2.4) + 1e-4); n++; }
+    S.exp = clamp(S.exp + Math.log2(AE_KEY/Math.exp(l/n)), -2, 2); }
 }
 function autoBase(){ autoExposure(); autoWB(); return autoSkin(); }
 // The grade, including which LUT is loaded: a library file by path, a hand-loaded .cube by its text.
