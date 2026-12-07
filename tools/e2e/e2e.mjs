@@ -308,7 +308,7 @@ try {
   // 12. 16-bit stills stay 16-bit (22): a dark ramp pushed +2 stops keeps its levels; the same ramp in 8 bits bands.
   {
     const W = 480, H = 270, val = (x, y) => y < H*3/4 ? Math.round(x/(W-1)*8191) : 0; // top: ramp to 1/8, bottom: black
-    const png = depth => { const n = W*3*depth/8, raw = Buffer.alloc((n+1)*H);
+    const png = (depth, icc) => { const n = W*3*depth/8, raw = Buffer.alloc((n+1)*H);
       for(let y=0; y<H; y++) for(let x=0; x<W; x++) for(let k=0; k<3; k++){ const o = y*(n+1)+1+(x*3+k)*depth/8;
         depth === 16 ? raw.writeUInt16BE(val(x, y), o) : raw.writeUInt8(Math.round(val(x, y)/257), o); }
       const bpp = 3*depth/8, f = Buffer.from(raw); // filter rows with types 0..4 in turn, as real encoders do
@@ -319,7 +319,7 @@ try {
       const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8);
         b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; };
       const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = depth; ih[9] = 2;
-      return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(f)), chunk('IEND', Buffer.alloc(0))]); };
+      return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', ih), ...(icc ? [chunk('iCCP', Buffer.concat([Buffer.from('p\0\0'), zlib.deflateSync(fs.readFileSync(icc))]))] : []), chunk('IDAT', zlib.deflateSync(f)), chunk('IEND', Buffer.alloc(0))]); };
     const tiff = zip => { let data = Buffer.alloc(W*H*6); for(let y=0; y<H; y++) for(let x=0; x<W; x++) for(let k=0; k<3; k++) data.writeUInt16LE((val(x, y) - (zip && x ? val(x-1, y) : 0)) & 0xffff, (y*W+x)*6+k*2);
       if(zip) data = zlib.deflateSync(data); // deflate + horizontal predictor
       const t = [[256,W],[257,H],[258,16],[259,zip ? 8 : 1],[262,2],[273,0],[277,3],[278,H],[279,data.length],[317,zip ? 2 : 1]], ifd = Buffer.alloc(2 + t.length*12 + 4), head = Buffer.from([73,73,42,0,8,0,0,0]);
@@ -341,6 +341,11 @@ try {
     for(const [n, r] of [['PNG', hi], ['TIFF', tf], ['TIFF deflate', tz]]){
       check(`16-bit ${n}: no banding after +2 stops`, r.toast.includes('16-bit') && r.n > 300 && r.n > lo.n*5, `levels: 8-bit ${lo.n}, 16-bit ${r.n}`);
       check(`16-bit ${n}: right way up`, r.top > r.bottom + .2, `top ${r.top.toFixed(3)} bottom ${r.bottom.toFixed(3)}`);
+    }
+    const P = '/System/Library/ColorSync/Profiles/';
+    if(fs.existsSync(P + 'Display P3.icc')){
+      const p3 = await levels('ramp16p3.png', png(16, P + 'Display P3.icc')), sr = await levels('ramp16srgb.png', png(16, P + 'sRGB Profile.icc'));
+      check('16-bit with a non-sRGB profile goes to <img>, sRGB stays 16-bit', !p3.toast.includes('16-bit') && sr.toast.includes('16-bit') && sr.n > 300, `P3 ${p3.n} levels, sRGB ${sr.n}`);
     }
     await page.evaluate(() => useChart());
     noNewErrors('16-bit stills', e0); e0 = errors.length;
