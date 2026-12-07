@@ -350,6 +350,18 @@ try {
     await page.evaluate(() => useChart());
     noNewErrors('16-bit stills', e0); e0 = errors.length;
   }
+
+  // 13. Retina (22): the scope accumulation textures must fit the GPU, or the vectorscope goes blank.
+  {
+    const hd = await browser.newContext({viewport: {width: 1440, height: 900}, deviceScaleFactor: 2}), p2 = await hd.newPage(); watch(p2);
+    await p2.goto(BASE); await p2.waitForFunction(() => typeof useChart === 'function'); await p2.evaluate(() => useChart());
+    const r = await p2.evaluate(async () => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const V = vsc.width; gl.getError(); const img = gpuScope(scopeSource(wfc.width), 2, V, V, .25, 4); let lit = 0;
+      for(let i=0; i<img.data.length; i+=4) if(img.data[i] + img.data[i+1] + img.data[i+2] > 30) lit++;
+      return {V, max: MAXT, lit, err: gl.getError()}; });
+    check('Retina vectorscope draws a trace', r.err === 0 && r.lit > 20, JSON.stringify(r));
+    await hd.close(); noNewErrors('retina scopes', e0); e0 = errors.length;
+  }
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);
 } finally {
