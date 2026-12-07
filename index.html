@@ -71,6 +71,7 @@ body.noscopes main{grid-template-rows:minmax(0,1fr) 0}body.noscopes #strip{displ
 #skinKey[hidden]{display:none}#skinKey i{font-style:normal;background:var(--c);color:#141415;padding:4px 16px}
 #curvesP{flex:none;width:max(372px,calc((var(--stripH,320px) - 80px)*4/3 + 16px))}
 #scopesP{flex:1}
+@media (max-width:1280px){#scHi{display:none}#curvesP{width:300px}#ctabs{gap:0}#ctabs .tab{padding:0 4px}#ctabs .tabsep{margin:0 2px}} /* small windows: curve, waveform and vectorscope keep usable sizes */
 #modes{position:absolute;left:50%;top:0;transform:translateX(-50%);display:flex;height:100%}
 #modes button{display:flex;align-items:center;gap:8px;padding:0 14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--t2);font:inherit}
 #modes button:hover{color:var(--t1)}
@@ -266,6 +267,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <button data-act="lut65">LUT, 65 point<span>.cube</span></button>
     <button data-act="lut33">LUT, 33 point<span>.cube</span></button>
     <hr>
+    <button data-act="cdl">ASC-CDL, wheels and sat<span>.cdl</span></button><!-- [CDL, 44] -->
+    <button data-act="cc">ASC-CDL correction<span>.cc</span></button>
     <button data-act="saveGrade">Save grade<span>.json</span></button>
     <button data-act="loadGrade">Load grade<span>.json</span></button>
     <hr>
@@ -381,12 +384,13 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <section class="page" data-p="exposure" hidden>
     <div class="phead"><h3>Exposure</h3><span class="spacer"></span><button class="tab" data-go="skin" title="Next step: Skin">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="exposure" checked><i></i></label></div>
     <div id="g-exp"></div>
+    <div class="btns"><button class="btn" id="aeBtn" title="Set exposure in stops so the frame's average level sits at mid grey">Auto</button></div>
     <p class="hint">False colour is on while this step is open, <kbd>Z</kbd> hides it. Grey card in green, faces in pink</p>
   </section>
   <section class="page" data-p="skin" hidden>
     <div class="phead"><h3>Balance and skin</h3><span class="spacer"></span><button class="tab" data-go="match" title="Next step: Shot matching">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="skin" checked><i></i></label></div>
     <div id="g-wb"></div>
-    <div class="btns"><button class="btn" id="awbBtn" title="Set warmth and tint so the frame averages to neutral">Auto white balance</button><button class="btn" id="pickBtn" title="Pick on image (U)"><svg class="i"><use href="#i-pick"/></svg>Pick on image</button></div>
+    <div class="btns"><button class="btn" id="awbBtn" title="Neutralise greys with warmth and tint, then turn skin onto the skin line">Auto balance + skin</button><button class="btn" id="pickBtn" title="Pick on image (U)"><svg class="i"><use href="#i-pick"/></svg>Pick on image</button></div>
     <p class="hint">Skin overlay is on while this step is open, <kbd>Z</kbd> hides it. Set Warmth and Tint until faces turn yellow. Pick on image: drag sideways for hue, up and down for brightness, <kbd>⇧</kbd> for saturation</p>
     <div id="pts"></div>
   </section>
@@ -495,8 +499,8 @@ const DEF = {input:0, legal:1, exp:0, shExp:0, midExp:0, hiExp:0, temp:0, tint:0
 const VIEW_KEYS = ['guide','cmp','split','wf']; // not part of the grade (no undo, not saved)
 const S = {...DEF};
 const pts = []; // point grades {h, w, dh, ds, dv, rgb}
-const CK = ['Y','R','G','B','HH','HS','LS','HL']; // HL = hue vs lum [44], curve texture row 7
-const CDEF = {Y:[[0,0],[1,1]], R:[[0,0],[1,1]], G:[[0,0],[1,1]], B:[[0,0],[1,1]], HH:[[0,.5],[1,.5]], HS:[[0,.5],[1,.5]], LS:[[0,.5],[1,.5]], HL:[[0,.5],[1,.5]]};
+const CK = ['Y','R','G','B','HH','HS','LS','HL','SS']; // [44] HL = hue vs lum, row 7; SS = sat vs sat, row 8
+const CDEF = {Y:[[0,0],[1,1]], R:[[0,0],[1,1]], G:[[0,0],[1,1]], B:[[0,0],[1,1]], HH:[[0,.5],[1,.5]], HS:[[0,.5],[1,.5]], LS:[[0,.5],[1,.5]], HL:[[0,.5],[1,.5]], SS:[[0,.5],[1,.5]]};
 const PERIODIC = {HH:1, HS:1, HL:1}; // hue wraps [HL: 44]
 let C = clone(CDEF);
 let dirty = true;
@@ -720,7 +724,7 @@ vec3 grade(vec3 src){
     d = clamp(d,0.,1.);
     float y = dot(d,LW); vec3 h = rgb2hsv(d); float h0 = h.x, s0 = h.y;
     h.x = fract(h0 + (curve(4,h0)-.5)*.5);                       // +-90 degrees
-    h.y = clamp(h.y * 2.*curve(5,h0) * 2.*curve(6,y), 0., 1.);    // x0..x2 each
+    h.y = clamp(h.y * 2.*curve(5,h0) * 2.*curve(6,y) * 2.*curve(8,s0), 0., 1.);    // x0..x2 each; row 8 = sat vs sat [44]
     d = hsv2rgb(h);
     // [hue vs lum, 44] curve row 7: brightness of a hue, +-1 stop (display light) at the curve's edges. Scaling RGB keeps
     // hue and saturation; greys (s0 < .05) are left alone and the effect ramps in by .25 saturation, like Resolve's Hue vs Lum.
@@ -840,12 +844,12 @@ uploadLUT(ID_LUT.N, ID_LUT.vals);
 
 const CT = 4096, curveTex = tex2D(gl.NEAREST); let curvesOn = 0, hueOn = 0;
 function bakeCurves(){
-  const data = new Float32Array(CT*8);
+  const data = new Float32Array(CT*CK.length); // one row per curve key [44: was fixed at 8]
   CK.forEach((k, row) => { const f = splineFor(k); for(let i=0; i<CT; i++) data[row*CT+i] = f(i/(CT-1)); });
   gl.bindTexture(gl.TEXTURE_2D, curveTex);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,CT,8,0,gl.RED,gl.FLOAT,data);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,CT,CK.length,0,gl.RED,gl.FLOAT,data);
   curvesOn = ['Y','R','G','B'].some(k => !isDefCurve(k)) ? 1 : 0;
-  hueOn = ['HH','HS','LS','HL'].some(k => !isDefCurve(k)) ? 1 : 0;
+  hueOn = ['HH','HS','LS','HL','SS'].some(k => !isDefCurve(k)) ? 1 : 0;
   dirty = true; updateTabs();
 }
 
@@ -873,9 +877,11 @@ function wheelsJS(rgb, E){ // the shader's primaries in JS, for the self-test
 // print black, paper white, saturation in log exposure, optional luma weights (B&W)]. Different slopes
 // and greys per layer give the crossover; the matrix (rows sum to 1) gives dye saturation.
 const STOCKS = [
-  ['Cine Neg 500T + print', [.74,.7,.62], [.49,.47,.445], [.008,.03,.055], [.985,.95,.85], 1.1],
-  ['Cine Neg 250D + print', [.76,.75,.73], [.48,.47,.465], [.015,.02,.025], [.975,.965,.93], 1.05],
-  ['Cine Neg 50D + print', [.92,.9,.88], [.465,.468,.47], [.006,.008,.014], [.975,.978,.975], 1.2],
+  // Vision3 rows: slope fitted to datasheet system gamma (negative straight line x 2383 mean 3.05, error < 0.05%)
+  // and black = 2383 Dmax 3.80/3.29/3.02 (status A). Grey and white are tuned by eye. Data: spektrafilm profile by Andrea Volpato (CC BY-SA 4.0).
+  ['Cine Neg 500T + print', [.695,.563,.897], [.49,.47,.445], [.026,.043,.055], [.985,.95,.85], 1.1],
+  ['Cine Neg 250D + print', [.66,.649,.838], [.48,.47,.465], [.026,.043,.055], [.975,.965,.93], 1.05],
+  ['Cine Neg 50D + print', [.629,.68,.844], [.465,.468,.47], [.026,.043,.055], [.975,.978,.975], 1.2],
   ['Portrait 400', [.62,.62,.6], [.5,.485,.465], [.035,.032,.034], [.985,.965,.925], .92],
   ['Consumer 200', [.74,.72,.68], [.505,.485,.44], [.03,.025,.018], [.995,.965,.84], 1.15],
   ['Low Contrast Cine', [.58,.6,.58], [.465,.48,.47], [.03,.05,.05], [.95,.96,.94], .8],
@@ -1217,8 +1223,10 @@ function meterFromHist(){ if(!HIST) return; const h = HIST.Y; let n = 0; for(con
   meterSet('med', 'Median', `${Math.round(hMedian(h)*100)} <small>IRE</small>`);
   meterSet('clip', 'Clipped', `${(clip*100).toFixed(1)}%`, clip > .01 ? 'warn' : '');
   meterSet('crush', 'Crushed', `${(crush*100).toFixed(1)}%`, crush > .02 ? 'warn' : '');
-  const sk = HIST.skin, d = sk < 0 ? 0 : Math.round((sk - SKIN_IDEAL)*360);
-  meterSet('skin', 'Skin hue', sk < 0 ? '–' : `${Math.round(sk*360)}° <small>${d > 0 ? '+' : ''}${d}° vs target</small>`, sk < 0 ? '' : Math.abs(d) <= 4 ? 'ok' : 'warn'); }
+  const st = SKINST = skinStats(scopeBuf), d = st ? Math.round(st.hue - SKIN_LINE) : 0; // a5's one skin metric
+  meterSet('skin', 'Skin hue', !st ? '–' : `${Math.round(st.hue)}° <small>${d > 0 ? '+' : ''}${d}° vs line</small>`, !st ? '' : Math.abs(d) <= 4 ? 'ok' : 'warn');
+  meterSet('skinIre', 'Skin level', st ? `${Math.round(st.ire)} <small>IRE</small>` : '–'); }
+let SKINST = null;
 
 /* ---------- curve editor ---------- */
 const cc = $('#cc'), cx = cc.getContext('2d');
@@ -1358,7 +1366,7 @@ function drawSkinGuide(g){
   if(now < 0){ guideLabel('no skin in frame', b+8, PAD+24, '#85858b'); return; }
   const nx = toPx(now, 0, g)[0];
   cx.strokeStyle = 'rgba(237,237,237,.3)'; cx.beginPath(); cx.moveTo(Math.round(nx)+.5, PAD); cx.lineTo(Math.round(nx)+.5, g.h-PAD); cx.stroke();
-  guideLabel(`now ${Math.round(now*360)}°`, nx+6, PAD+24, '#a1a1a6');
+  guideLabel(SKINST ? `now ${Math.round(SKINST.hue - SKIN_LINE) > 0 ? '+' : ''}${Math.round(SKINST.hue - SKIN_LINE)}° vs line` : `now ${Math.round(now*360)}°`, nx+6, PAD+24, '#a1a1a6');
   if(ck !== 'HH') return;
   // Hue vs hue moves hue by (y-.5)*180 degrees, so the shift needed is 2*(ideal-now) in curve units.
   const f = splineFor('HH'), [px, py] = toPx(now, f(now), g), ty = toPx(now, clamp(f(now) + 2*(SKIN_IDEAL-now), 0, 1), g)[1];
@@ -1529,7 +1537,9 @@ function setRefWipe(on){ if(on === refWipe || !window.setWipeSource) return; ref
 $('#wipeBtn').onclick = () => setRefWipe(!refWipe);
 $('#refBtn').onclick = () => $('#matchFile').click();
 $('#matchBtn').onclick = () => refFile && matchTo(refFile);
-$('#awbBtn').onclick = () => { fitTo([1,1,1,1], false); syncAll(); dirty = true; commit(); status('White balance set so the frame averages to neutral. Fine-tune by eye'); };
+$('#awbBtn').onclick = () => { autoWB(); const s = autoSkin(); syncAll(); dirty = true; commit();
+  status(s ? `Balanced. Skin ${Math.round(s.hue)}° turned to ${SKIN_LINE}°. Fine-tune by eye` : 'Balanced. No skin found in the frame'); };
+$('#aeBtn').onclick = () => { autoExposure(); syncAll(); dirty = true; commit(); status(`Exposure ${S.exp >= 0 ? '+' : ''}${S.exp.toFixed(2)} stops`); };
 $('#fxLite').onchange = e => { fxLite = e.target.checked; dirty = true; };
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) openFile(f); };
 $('#chartBtn').onclick = useChart;
@@ -1868,9 +1878,9 @@ function probe(R, G, B, fx){
   if(R === undefined) return;
   const c = [R,G,B].map(t => clamp(t,0,1)), Y = .2126*c[0]+.7152*c[1]+.0722*c[2], stops = Math.log2(Math.max(Math.pow(Y, 2.4), 1e-5)/.18);
   const [cb, cr] = cbcr(...c), ang = (Math.atan2(cr, cb)*180/Math.PI + 360) % 360, sat = Math.hypot(cb, cr);
-  // skin offset in HSV hue, the same measure as the Frame readout and the skin overlay: + is yellower, - redder
-  const [hu, sa, va] = rgb2hsv(...c), dA = Math.round((hu - SKIN_IDEAL)*360), isSkin = hu > .015 && hu < .12 && sa > .12 && sa < .75 && va > .15;
-  const skin = isSkin ? `<b>skin ${Math.abs(dA) <= 3 ? 'on target' : (dA > 0 ? '+' : '') + dA + '° ' + (dA > 0 ? 'yellow' : 'red')}</b>` : '';
+  // skin offset from a5's one skin metric (Y'CbCr angle against the 123 degree line): + yellower, - pinker
+  const sh = skinHue(c), dA = Math.round(sh.offset), isSkin = skinWeight(sh) > .3;
+  const skin = isSkin ? `<b>skin ${Math.abs(dA) <= 3 ? 'on line' : (dA > 0 ? '+' : '') + dA + '° ' + (dA > 0 ? 'yellow' : 'pink')}</b>` : '';
   $('#readout').innerHTML = `R ${c[0].toFixed(3)}  G ${c[1].toFixed(3)}  B ${c[2].toFixed(3)}<b>${Math.round(Y*100)} IRE</b><b>${stops >= 0 ? '+' : ''}${stops.toFixed(1)} st</b><b>${Math.round(ang)}°</b>${skin}`;
   const W = wp.width/dW, H = wp.height/dW, parade = S.wf === 'parade'; a.setTransform(dW,0,0,dW,0,0); a.strokeStyle = '#e0a446'; a.lineWidth = 1;
   const mark = (x, t) => { const y = Math.round((1-t)*(H-1))+.5; a.beginPath(); a.moveTo(x-6, y); a.lineTo(x+6, y); a.stroke(); };
@@ -1935,10 +1945,10 @@ function parseCube(txt){
 }
 function clearLut(){ lutLoaded = false; libActive = ''; userLut = ID_LUT; uploadLUT(ID_LUT.N, ID_LUT.vals); $('#lutName').textContent = ''; dirty = true; }
 function applyCube(txt, name){
-  const {N, vals, oddDomain} = parseCube(txt);
+  const {N, vals, oddDomain, note} = parseCube(txt);
   uploadLUT(N, vals); userLut = {N, vals}; userCubeText = txt; lutLoaded = true; $('#lutName').textContent = name; dirty = true;
   showPage('look');
-  status(oddDomain ? 'LUT loaded. Its domain is not 0–1, so it is applied as if it were' : `LUT loaded  ·  ${N}³`);
+  status(note ? `LUT loaded  ·  ${note}` : oddDomain ? 'LUT loaded. Its domain is not 0–1, so it is applied as if it were' : `LUT loaded  ·  ${N}³`);
 }
 async function loadCube(f){
   try { applyCube(await f.text(), f.name); libActive = ''; renderLib(); } catch(err){ status(err.message); }
@@ -2177,8 +2187,32 @@ $('#exportBtn').onclick = e => { e.stopPropagation(); menu.classList.toggle('ope
 addEventListener('pointerdown', e => { if(!menu.contains(e.target) && e.target !== $('#exportBtn')) menu.classList.remove('open'); });
 menu.onclick = e => {
   const a = e.target.closest('button')?.dataset.act; if(!a) return; menu.classList.remove('open');
-  ({png:exportPNG, batch:() => $('#batchFile').click(), lut65:() => exportCube(65), lut33:() => exportCube(33), saveGrade, loadGrade:() => $('#gradeFile').click(), test:selfTest})[a]();
+  ({png:exportPNG, batch:() => $('#batchFile').click(), lut65:() => exportCube(65), lut33:() => exportCube(33), cdl:() => exportCDL('cdl'), cc:() => exportCDL('cc'), saveGrade, loadGrade:() => $('#gradeFile').click(), test:selfTest})[a]();
 };
+
+/* ---------- [ASC-CDL export] owner: 44 ----------
+   The Colour wheels map exactly onto CDL: offset O then lift L then gain K is v*(1-L)(1+K) + (O(1-L)+L)(1+K),
+   then power exp(-gamma); saturation uses Rec.709 luma like CDL. They act on the display-referred Rec.709
+   signal after Convert/Exposure/Skin, so the CDL belongs after a Rec.709 transform. Everything else is listed as not carried. */
+function cdlOf(){
+  const E = effective(), L = wheelRGB(E,'lift'), G = wheelRGB(E,'gam'), K = wheelRGB(E,'gain'), O = wheelRGB(E,'off');
+  const slope = L.map((l, i) => (1-l)*(1+K[i])), offset = L.map((l, i) => (O[i]*(1-l) + l)*(1+K[i])), power = G.map(g => Math.exp(-g));
+  const carried = /^(lift|gam|gain|off)[XYM]$|^sat$/, lost = new Set();
+  for(const k of Object.keys(DEF)) if(typeof DEF[k] === 'number' && !VIEW_KEYS.includes(k) && !carried.test(k) && Math.abs((E[k] ?? DEF[k]) - DEF[k]) > 1e-6) lost.add(k);
+  if(CK.some(k => !isDefCurve(k))) lost.add('curves'); if(pts.length) lost.add('point grades'); if(lutLoaded && E.lutMix > 0) lost.add('LUT');
+  return {slope, offset, power, sat: E.sat, lost: [...lost]};
+}
+function exportCDL(kind){
+  const c = cdlOf(), f = a => a.map(v => v.toFixed(6)).join(' ');
+  const desc = c.lost.length ? `\n    <Description>Not carried by CDL: ${c.lost.join(', ')}</Description>` : '';
+  const cc = `<ColorCorrection id="grainhouse">${desc}\n    <Description>Apply to display-referred Rec.709 (gamma 2.4), after the camera conversion</Description>
+    <SOPNode>\n      <Slope>${f(c.slope)}</Slope>\n      <Offset>${f(c.offset)}</Offset>\n      <Power>${f(c.power)}</Power>\n    </SOPNode>
+    <SatNode>\n      <Saturation>${c.sat.toFixed(6)}</Saturation>\n    </SatNode>\n  </ColorCorrection>`;
+  const xml = kind === 'cc' ? `<?xml version="1.0" encoding="UTF-8"?>\n${cc.replace('<ColorCorrection ', '<ColorCorrection xmlns="urn:ASC:CDL:v1.01" ')}\n`
+    : `<?xml version="1.0" encoding="UTF-8"?>\n<ColorDecisionList xmlns="urn:ASC:CDL:v1.01">\n  <ColorDecision>\n  ${cc}\n  </ColorDecision>\n</ColorDecisionList>\n`;
+  download(new Blob([xml], {type:'application/xml'}), `grainhouse.${kind}`);
+  status(c.lost.length ? `CDL saved. Not carried: ${c.lost.join(', ')}` : 'CDL saved: wheels and saturation');
+}
 
 /* ---------- keyboard ---------- */
 addEventListener('keydown', e => {
