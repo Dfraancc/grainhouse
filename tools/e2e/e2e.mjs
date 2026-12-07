@@ -9,6 +9,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -288,6 +289,61 @@ try {
       check('setWipeSource(null) ends the wipe', await page.evaluate(() => !stillSel && S.cmp === 0));
     } else check('wipe letterbox', true, 'skipped: no portrait image');
     noNewErrors('wipe fit', e0); e0 = errors.length;
+  }
+
+  // 11. Sat-vs-sat tab (22): reachable by click, has its readout, moves the picture.
+  {
+    await page.click('#resetBtn'); await page.evaluate(() => useChart());
+    await page.click('#modes button[data-mode="final"]'); await page.click('#ctabs .tab[data-k="SS"]');
+    const info = await page.evaluate(() => ({ck, txt: fmtCurve('SS', .25, .75)}));
+    check('S/S tab selects the curve and reads out', info.ck === 'SS' && info.txt.startsWith('sat 0.250'), JSON.stringify(info));
+    const a = await stats(page);
+    await page.evaluate(() => { C.SS = [[0,0],[1,0]]; bakeCurves(); dirty = true; commit(); });
+    const b = await stats(page);
+    check('S/S curve changes the picture', diff(a, b) > 5, `Δ ${diff(a, b).toFixed(2)}`);
+    await page.click('#cReset');
+    noNewErrors('sat-vs-sat', e0); e0 = errors.length;
+  }
+
+  // 12. 16-bit stills stay 16-bit (22): a dark ramp pushed +2 stops keeps its levels; the same ramp in 8 bits bands.
+  {
+    const W = 480, H = 270, val = (x, y) => y < H*3/4 ? Math.round(x/(W-1)*8191) : 0; // top: ramp to 1/8, bottom: black
+    const png = depth => { const n = W*3*depth/8, raw = Buffer.alloc((n+1)*H);
+      for(let y=0; y<H; y++) for(let x=0; x<W; x++) for(let k=0; k<3; k++){ const o = y*(n+1)+1+(x*3+k)*depth/8;
+        depth === 16 ? raw.writeUInt16BE(val(x, y), o) : raw.writeUInt8(Math.round(val(x, y)/257), o); }
+      const bpp = 3*depth/8, f = Buffer.from(raw); // filter rows with types 0..4 in turn, as real encoders do
+      for(let y=0; y<H; y++){ const type = y % 5; f[y*(n+1)] = type;
+        for(let i=0; i<n; i++){ const o = y*(n+1)+1+i, a = i >= bpp ? raw[o-bpp] : 0, b = y ? raw[o-n-1] : 0, c = y && i >= bpp ? raw[o-n-1-bpp] : 0;
+          const pa = Math.abs(b-c), pb = Math.abs(a-c), pc = Math.abs(a+b-2*c);
+          f[o] = raw[o] - [0, a, b, (a+b)>>1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][type]; } }
+      const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8);
+        b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; };
+      const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = depth; ih[9] = 2;
+      return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(f)), chunk('IEND', Buffer.alloc(0))]); };
+    const tiff = zip => { let data = Buffer.alloc(W*H*6); for(let y=0; y<H; y++) for(let x=0; x<W; x++) for(let k=0; k<3; k++) data.writeUInt16LE((val(x, y) - (zip && x ? val(x-1, y) : 0)) & 0xffff, (y*W+x)*6+k*2);
+      if(zip) data = zlib.deflateSync(data); // deflate + horizontal predictor
+      const t = [[256,W],[257,H],[258,16],[259,zip ? 8 : 1],[262,2],[273,0],[277,3],[278,H],[279,data.length],[317,zip ? 2 : 1]], ifd = Buffer.alloc(2 + t.length*12 + 4), head = Buffer.from([73,73,42,0,8,0,0,0]);
+      ifd.writeUInt16LE(t.length, 0);
+      t.forEach(([id, v], i) => { const e = 2+i*12; ifd.writeUInt16LE(id, e); ifd.writeUInt16LE(4, e+2); ifd.writeUInt32LE(1, e+4); ifd.writeUInt32LE(id === 273 ? 8 + ifd.length : v, e+8); });
+      return Buffer.concat([head, ifd, data]); };
+    const levels = async (name, buf) => {
+      const f = path.join(TMP, name); fs.writeFileSync(f, buf);
+      await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+      await page.setInputFiles('#file', f);
+      await page.waitForFunction(n => document.querySelector('#toast').textContent.includes(n), name, {timeout: 10000});
+      const toast = await page.textContent('#toast'); await page.click('#resetBtn');
+      const res = await page.evaluate(() => { S.exp = 2; S.legal = 0; dirty = true; renderTo(scopeFB, SW, SH, srcTex, {}); const p = readScope();
+        const row = v => Array.from({length: SW}, (_, x) => p[(Math.floor(v*SH)*SW + x)*4]);
+        const top = row(.6), r = {n: new Set(top).size, top: top[SW-1], bottom: row(.1)[SW-1]}; S.exp = 0; dirty = true; return r; });
+      return {...res, toast};
+    };
+    const lo = await levels('ramp8.png', png(8)), hi = await levels('ramp16.png', png(16)), tf = await levels('ramp16.tif', tiff()), tz = await levels('ramp16z.tif', tiff(true));
+    for(const [n, r] of [['PNG', hi], ['TIFF', tf], ['TIFF deflate', tz]]){
+      check(`16-bit ${n}: no banding after +2 stops`, r.toast.includes('16-bit') && r.n > 300 && r.n > lo.n*5, `levels: 8-bit ${lo.n}, 16-bit ${r.n}`);
+      check(`16-bit ${n}: right way up`, r.top > r.bottom + .2, `top ${r.top.toFixed(3)} bottom ${r.bottom.toFixed(3)}`);
+    }
+    await page.evaluate(() => useChart());
+    noNewErrors('16-bit stills', e0); e0 = errors.length;
   }
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);

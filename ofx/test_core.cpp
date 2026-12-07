@@ -51,6 +51,11 @@ int main(int argc, char **argv) {
     std::vector<float> c = numbers(probe, "colors"), e = numbers(probe, "expected");
     if (c.empty() || c.size() / 4 * 3 != e.size()) return fail("probe.json");
     if (grade.find("eh-golden-hour") == std::string::npos) return fail("grade lost its LUT");
+    // Orientation: the app reports what it shows near the top and near the bottom. The frame above is bright on top.
+    std::vector<float> v = numbers(probe, "view");
+    if (v.size() != 6) return fail("probe.json has no view");
+    if (v[0] + v[1] + v[2] < v[3] + v[4] + v[5] + .3f) return fail("the app shows the frame upside down");
+    printf("ok    Resolve frame orientation: top %.2f %.2f %.2f, bottom %.2f %.2f %.2f\n", v[0], v[1], v[2], v[3], v[4], v[5]);
     double mx = 0, sum = 0;
     for (size_t i = 0; i < e.size() / 3; i++) {
         float o[3];
