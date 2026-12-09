@@ -104,3 +104,7 @@ There is no video export: grade video in Resolve with the node or an exported LU
 ## Folders
 
 `luts/` bundled LUTs and credits · `ofx/` Resolve node · `app/` macOS wrapper · `tools/` LUT fetcher, e2e tests · `research/` colour-science and UX notes.
+
+## Roadmap
+
+What is done and what is next: [ROADMAP.md](ROADMAP.md). Open tasks are [GitHub Issues](https://github.com/sqjoqw/grainhouse/issues) #1-16 (the numbers match the roadmap table).
