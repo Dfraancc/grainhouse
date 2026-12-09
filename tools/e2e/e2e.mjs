@@ -362,6 +362,56 @@ try {
     check('Retina vectorscope draws a trace', r.err === 0 && r.lit > 20, JSON.stringify(r));
     await hd.close(); noNewErrors('retina scopes', e0); e0 = errors.length;
   }
+
+  // 14. Simple mode (22): the default for new users, 4 plain steps, coach mark once, mode remembered, Pro stays reachable.
+  if(imgs.length){
+    const sc = await browser.newContext({viewport: {width: 1440, height: 900}});
+    await sc.addInitScript(() => Object.defineProperty(navigator, 'webdriver', {get: () => false})); // a real user: no automation flag
+    const sp = await sc.newPage(); watch(sp); await sp.goto(BASE); await sp.waitForFunction(() => typeof S === 'object' && typeof shade === 'function');
+    const vis = sel => sp.evaluate(s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }, sel);
+    check('Simple is the default for a new user', await sp.evaluate(() => document.body.classList.contains('simple') && !localStorage.ghUI));
+    await shot(sp, 'simple-0-empty');
+    check('Simple: Auto grade, 4 steps and the mode switch show', await vis('#autoBtn') && await sp.evaluate(() => document.querySelectorAll('.sstep').length === 4) && await vis('#modeSw'));
+    check('Simple hides tools, scopes, steps, qualifier', !(await vis('#tools')) && !(await vis('#strip')) && !(await vis('#meter')) && !(await vis('#qualBtn')) && await sp.evaluate(() => [...document.querySelectorAll('aside>.page')].every(e => getComputedStyle(e).display === 'none')));
+    check('Simple labels: Warmth and Brightness, each with a hint', await sp.evaluate(() => { const r = k => document.querySelector(`#simple .row[data-k="${k}"]`);
+      return r('temp')?.textContent.startsWith('Warmth') && r('exp')?.textContent.startsWith('Brightness') && [...document.querySelectorAll('#simple .row')].every(e => e.nextElementSibling?.classList.contains('rh')); }));
+    await sp.setInputFiles('#file', imgs[0]); await sp.waitForFunction(() => document.querySelector('#toast').textContent.includes('×'), null, {timeout: 15000}).catch(() => {});
+    await sp.waitForSelector('#coach[open]', {timeout: 5000}).catch(() => {});
+    check('first-run coach mark shows after the first file', await sp.evaluate(() => document.querySelector('#coach').hasAttribute('open') && document.querySelector('#coach b').textContent.includes('Auto grade')));
+    await shot(sp, 'simple-1-coach');
+    await sp.click('#coachNext'); await sp.click('#coachNext');
+    check('coach has 3 steps and ends on Done', await sp.evaluate(() => document.querySelector('#coachNext').textContent === 'Done' && document.querySelector('#coach .cn').textContent === '3 of 3'));
+    await sp.click('#coachNext');
+    check('coach closes and is remembered', await sp.evaluate(() => !document.querySelector('#coach').hasAttribute('open') && localStorage.ghCoach === '1'));
+    await sp.reload(); await sp.waitForFunction(() => typeof S === 'object' && typeof shade === 'function');
+    await sp.setInputFiles('#file', imgs[0]); await sp.waitForTimeout(1200);
+    check('coach is never shown again', await sp.evaluate(() => !document.querySelector('#coach').hasAttribute('open')));
+    const m0 = await stats(sp); await sp.click('#autoBtn'); await sp.waitForTimeout(300); const m1 = await stats(sp);
+    check('Auto grade changes the picture', Math.abs(m1.r - m0.r) + Math.abs(m1.g - m0.g) + Math.abs(m1.b - m0.b) > .3 || await sp.evaluate(() => S.exp !== 0 || S.temp !== 0));
+    await shot(sp, 'simple-2-autograde');
+    await sp.click('#stockTiles .tile[data-stock="0"]'); await sp.waitForTimeout(300);
+    check('Look tile applies a look', await sp.evaluate(() => S.look === 0 && S.lookAmt > 0));
+    await sp.fill('#simple .row[data-k="lookAmt"] .num', '0.50'); await sp.press('#simple .row[data-k="lookAmt"] .num', 'Enter');
+    check('Strength slider drives lookAmt', await sp.evaluate(() => Math.abs(S.lookAmt - .5) < 1e-6));
+    await shot(sp, 'simple-3-look');
+    await sp.click('#simCmp'); check('Compare button splits the picture', await sp.evaluate(() => S.cmp === 1 && document.querySelector('#view').classList.contains('split')));
+    await shot(sp, 'simple-4-compare'); await sp.click('#simCmp');
+    await sp.click('#exportBtn');
+    check('Export lists three plain choices', await sp.evaluate(() => [...document.querySelectorAll('#menu button')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.querySelector('em').textContent).join('|') === 'Save picture|LUT for DaVinci Resolve|Save grade to reuse'));
+    await shot(sp, 'simple-5-export'); await sp.keyboard.press('Escape'); await sp.mouse.click(300, 300);
+    await sp.check('#sScopes', {force: true}); check('scopes can be brought back', await vis('#strip'));
+    await sp.uncheck('#sScopes', {force: true});
+    const bad = path.join(TMP, 'notes.txt'); fs.writeFileSync(bad, 'hello');
+    await sp.setInputFiles('#file', bad); await sp.waitForTimeout(200);
+    check('unsupported file gives a one-sentence error', await sp.evaluate(() => /can't open that kind of file/.test(document.querySelector('#toast').textContent)));
+    await sp.click('#modeSw [data-ui="pro"]');
+    check('Pro switch restores the full UI and is remembered', await sp.evaluate(() => !document.body.classList.contains('simple') && localStorage.ghUI === 'pro') && await vis('#tools') && await vis('#strip'));
+    await sp.reload(); await sp.waitForFunction(() => typeof S === 'object');
+    check('mode persists across reload (Pro)', await sp.evaluate(() => !document.body.classList.contains('simple')));
+    await sp.click('#modeSw [data-ui="simple"]'); await sp.reload(); await sp.waitForFunction(() => typeof S === 'object');
+    check('mode persists across reload (Simple)', await sp.evaluate(() => document.body.classList.contains('simple')));
+    noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
+  }
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);
 } finally {
