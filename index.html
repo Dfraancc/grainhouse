@@ -624,17 +624,17 @@ float camLog(int id, float x){
   if(id==14) return x <= .14 ? (x-.0929)/6.025 : (pow(10.,3.89616*x-2.27752)-.0108)/.9892;              // DJI D-Log
   return (pow(113.,x)-1.)/112.;                                                                          // GoPro Protune
 }
-vec3 toLin(vec3 c){
+vec3 camDec(vec3 c){ // code value to scene linear in the camera's own primaries (pass 2 reads it out for the Resolve node)
   if(u_input==0) return pow(max(c,0.),vec3(2.4));
   if(u_input==1) return .18*exp2((c-.41)*16.);
   if(u_legal==1) c = (c*876.+64.)/1023.; // the browser expanded video levels 64-940 to 0-1
-  vec3 x = u_input>=6 ? vec3(camLog(u_input,c.r),camLog(u_input,c.g),camLog(u_input,c.b))
+  return u_input>=6 ? vec3(camLog(u_input,c.r),camLog(u_input,c.g),camLog(u_input,c.b))
          : u_input==2 ? vec3(slog3(c.r),slog3(c.g),slog3(c.b))
          : u_input==3 ? vec3(slog1(c.r),slog1(c.g),slog1(c.b))*(219./155.)
          : u_input==4 ? vec3(slog1(c.r),slog1(c.g),slog1(c.b))
          : vec3(hlg(c.r),hlg(c.g),hlg(c.b));
-  return u_gamut*x; // camera primaries to Rec.709, both D65
 }
+vec3 toLin(vec3 c){ return u_input < 2 ? camDec(c) : u_gamut*camDec(c); } // camera primaries to Rec.709, both D65
 
 // Curve tables: 4096 float samples per row, read exactly and interpolated here
 // (linear filtering of float textures is optional in WebGL2).
@@ -764,6 +764,7 @@ float vnoise(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); // smooth cells: 
 float grainN(vec2 p){ return vnoise(p) + .5*vnoise(p*1.97+vec2(41.7,13.1)); } // two octaves: clumps of grains
 
 void main(){
+  if(u_pass==2){ o = vec4(camDec(texture(u_src, v_uv).rgb), 1.); return; } // decode table readout
   if(u_pass==1){ // glow source: scene linear at the reduced size, 4 taps against aliasing
     vec3 s = vec3(0.);
     for(int i=0;i<4;i++){ vec2 q = vec2(float(i&1), float(i>>1))*2.-1.;
@@ -1012,7 +1013,7 @@ function renderTo(fb, w, h, tex, o = {}){
     const um = FORMATS[E.fmt][1]*1000/w; // um of negative per output pixel; grain clumps ~13 um, blue layer 2x
     gl.uniform3fv(L('u_gPx'), [13, 13, 26].map(v => Math.max(v*E.grainSize/um, .05)));
     gl.uniform3fv(L('u_halS'), [.2, .06, 0].map(v => v*E.hal)); // at 0.25: R 5%, G 1.5%, B 0 (Vision3 with rem-jet)
-    ['u_hal1','u_hal2','u_hal3','u_blmTex'].forEach((n, i) => gl.uniform1i(L(n), 3+i)); gl.uniform1i(L('u_pass'), 0); }
+    ['u_hal1','u_hal2','u_hal3','u_blmTex'].forEach((n, i) => gl.uniform1i(L(n), 3+i)); gl.uniform1i(L('u_pass'), o.decode ? 2 : 0); }
   for(const k of ['exp','shExp','midExp','hiExp','temp','tint','skinHue','skinRot','skinSat','tone','contrast','pivot','sat','satS','satM','satH','density','grain','hal','vig','bloom','lutSat','lutCon','lutLuma','lutColor']) gl.uniform1f(L('u_'+k), E[k]);
   const ip = pts[pts.length-1]; gl.uniform2f(L('u_iso'), ip ? ip.h : 0, ip ? Math.max(ip.w, .04) : -1);
   gl.uniform1f(L('u_lookAmt'), E.look < 0 ? 0 : E.lookAmt);
@@ -2213,7 +2214,7 @@ function autoExposure(){
     for(let i=0; i<px.length; i+=4){ const y = .2126*px[i]+.7152*px[i+1]+.0722*px[i+2]; l += Math.log(Math.pow(clamp(y,0,1),2.4) + 1e-4); n++; }
     S.exp = clamp(S.exp + Math.log2(AE_KEY/Math.exp(l/n)), -2, 2); }
   // highlight guard: never leave more than 2% of pixels at white; step back 1/4 stop at a time
-  for(let k=0; k<8; k++){ const px = scopeNow(); let c = 0; for(let i=0; i<px.length; i+=4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) c++;
+  for(let k=0; k<24; k++){ const px = scopeNow(); let c = 0; for(let i=0; i<px.length; i+=4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) c++;
     if(c <= .02*px.length/4) break; S.exp = clamp(S.exp - .25, -3, 3); }
 }
 // WB search around the grey solution: the temp/tint that puts skin on the line while greys stay neutral.
@@ -2652,10 +2653,21 @@ async function encodeLut(N){
   const z = await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();
   return `GHL1 ${N} ${bytesToB64(new Uint8Array(z))}`;
 }
+// Camera code to scene linear per channel (same curve for R, G, B), read from the shader's own decode (pass 2). The node needs it
+// for halation and bloom on log footage; the gamut matrix goes with it, column-major as GL wants it.
+function decodeTable(N = 1024){
+  const c = new Float32Array(N*4); for(let i=0; i<N; i++) c.set([i/(N-1), i/(N-1), i/(N-1), 1], i*4);
+  const src = floatTex(N, 1, c), out = floatTex(N, 1, null), fb = target(out), px = new Float32Array(N*4);
+  renderTo(fb, N, 1, src, {data:true, decode:true}); gl.readPixels(0, 0, N, 1, gl.RGBA, gl.FLOAT, px);
+  gl.deleteFramebuffer(fb); gl.deleteTexture(src); gl.deleteTexture(out); dirty = true;
+  return Array.from({length:N}, (_, i) => +px[i*4].toPrecision(7));
+}
 async function applyToResolve(){
-  // end-to-end test: every effect on, in Super 8 so the grain lattice is visible at the 256 px test frame
-  if(location.search.includes('autoapply')) Object.assign(S, {input:0, exp:.3, hal:.6, bloom:.6, grain:.6, grainSize:1, fmt:2});
-  const msg = {op:'apply', lut: await encodeLut(65), grade: JSON.stringify(gradeObj())};
+  // end-to-end test (input comes from the node's grade.json): every effect on, in Super 8 so the grain lattice shows at the 256 px test frame
+  if(location.search.includes('autoapply')) Object.assign(S, {exp:.3, hal:.6, bloom:.6, grain:.6, vig:.6, grainSize:1, fmt:2});
+  const gr = gradeObj();
+  if(S.input >= 1) gr.fxDec = {dec: decodeTable(), mat: Array.from(PROFILES[S.input][3])};
+  const msg = {op:'apply', lut: await encodeLut(65), grade: JSON.stringify(gr)};
   if(location.search.includes('autoapply')){ // end-to-end test: sample colours and what the live shader makes of them
     const K = 256, c = new Float32Array(K*4); let r = 3; const rand = () => (r = (r*16807) % 2147483647) / 2147483647;
     for(let i=0; i<K; i++) c.set([rand(), rand(), rand(), 1], i*4);
@@ -2663,9 +2675,9 @@ async function applyToResolve(){
     renderTo(scopeFB, SW, SH, srcTex, {}); // view: RGB near the top, then near the bottom, as the viewer shows them
     const view = [.75, .25].flatMap(v => [...readScope(SW>>1, Math.floor(v*SH), 1, 1)].slice(0, 3)); dirty = true;
     // what the app renders per effect, for the node to match: float, frame size, seed 7, bottom row first, 16-bit
-    const RW = srcDim[0], RH = srcDim[1], full = {hal:S.hal, bloom:S.bloom, grain:S.grain}, fxRef = {};
-    const rt = floatTex(RW, RH, null), rfb = target(rt);
-    for(const [n, o] of Object.entries({base:{hal:0, bloom:0, grain:0}, hal:{bloom:0, grain:0}, bloom:{hal:0, grain:0}, grain:{hal:0, bloom:0}, all:{}})){
+    const RW = srcDim[0], RH = srcDim[1], full = {hal:S.hal, bloom:S.bloom, grain:S.grain, vig:S.vig}, fxRef = {};
+    const rt = floatTex(RW, RH, null), rfb = target(rt), off = {hal:0, bloom:0, grain:0, vig:0};
+    for(const [n, o] of Object.entries({base:off, hal:{...off, hal:full.hal}, bloom:{...off, bloom:full.bloom}, grain:{...off, grain:full.grain}, vig:{...off, vig:full.vig}, all:full})){
       Object.assign(S, full, o); renderTo(rfb, RW, RH, srcTex, {spatial:true, seed:7});
       const f = new Float32Array(RW*RH*4), u = new Uint16Array(RW*RH*3); gl.readPixels(0, 0, RW, RH, gl.RGBA, gl.FLOAT, f);
       for(let i=0; i<RW*RH; i++) for(let k=0; k<3; k++) u[i*3+k] = Math.round(clamp(f[i*4+k], 0, 1)*65535);
@@ -2684,7 +2696,7 @@ if(RESOLVE){
     await libReady;
     const g = await bridge.resolve.postMessage({op:'grade'});
     if(g) await applyGrade(JSON.parse(g));
-    Object.assign(S, {legal:0, vig:0}); // node input is data levels. Grain, halation and bloom stay: the node renders them (ofx/gheffects.h), not the LUT
+    S.legal = 0; // node input is data levels. Grain, halation, bloom and vignette stay: the node renders them (ofx/gheffects.h), not the LUT
     loadHalfFrame(b64ToBytes(await bridge.resolve.postMessage({op:'frame'})));
     past = []; future = []; lastSnap = null; syncAll(); commit(); dirty = true;
     status('Grading the Resolve node. Press Apply to Resolve when done');
