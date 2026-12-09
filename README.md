@@ -1,9 +1,11 @@
 <p align="center"><img src="docs/icon.png" width="112" alt="Grainhouse icon"></p>
 <h1 align="center">Grainhouse</h1>
-<p align="center">Colour grading for macOS and DaVinci Resolve: skin, exposure and film emulation that hold up at 100%.</p>
+<p align="center">A colour-grading node for DaVinci Resolve, on Mac and Windows: one-click Auto grade, natural skin, film emulation.</p>
 <p align="center">
 <a href="https://github.com/Dfraancc/grainhouse/releases/latest"><img src="https://img.shields.io/github/v/release/Dfraancc/grainhouse?label=download&color=d4a24c" alt="Download"></a>
-<img src="https://img.shields.io/badge/macOS-13%2B-555" alt="macOS 13+">
+<img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon%20%2B%20Intel-555" alt="macOS 13+, Apple Silicon and Intel">
+<img src="https://img.shields.io/badge/Windows-10%2F11%20x64-555" alt="Windows 10/11 x64">
+<a href="https://github.com/Dfraancc/grainhouse/actions/workflows/windows.yml"><img src="https://github.com/Dfraancc/grainhouse/actions/workflows/windows.yml/badge.svg" alt="Windows build"></a>
 <img src="https://img.shields.io/badge/DaVinci%20Resolve-OFX%20node-555" alt="Resolve OFX node">
 </p>
 
@@ -12,25 +14,31 @@
 **[Download the installer](https://github.com/Dfraancc/grainhouse/releases/latest)**. Website with live project activity: **[dfraancc.github.io/grainhouse](https://dfraancc.github.io/grainhouse/)**. Free to use, see [LICENSE](LICENSE). Made by Daniel Franc.
 
 
-A colour-grading app for macOS. It takes log or Rec.709 footage to a finished, film-style Rec.709 grade in 7 steps, and gives the grade back to DaVinci Resolve as a node.
+Grainhouse grades log or Rec.709 video to a finished, film-style Rec.709 look and hands the grade back to DaVinci Resolve as a node. Add the node, press **Open full editor**, press **Auto grade**, pick a look, press **Apply**.
 
-- `index.html`: the whole engine and UI (WebGL2). It works in any WebGL2 browser too.
-- `app/main.swift`: the macOS wrapper (WKWebView).
-- `ofx/`: the Resolve OpenFX node.
+- **Simple mode** (default): Auto grade, Warmth, Tint, Brightness and 13 film looks. Everything else sits under one **More**.
+- **Pro mode**: the full 7-step grade, scopes, curves, qualifier and LUT library (below).
+- **Auto grade** reads the camera gamma from the file's metadata (Sony S-Log3, S-Cinetone and more), balances white from the whole frame and leaves natural skin alone. Calibrated on real Sony footage: see [ROADMAP.md](ROADMAP.md).
+- **Lossless**: the Resolve path stays in float (16-bit LUT, no 8-bit step); stills export as 16-bit PNG or TIFF.
+- Runs on Apple Silicon (M1-M5) and Intel Macs (macOS 13+), and on Windows 10/11 x64. The node loads in Resolve on macOS 10.15+.
+
+Code: `index.html` engine and UI (WebGL2) · `app/main.swift` macOS wrapper · `app-win/` Windows wrapper (WebView2) · `ofx/` Resolve OpenFX node · `docs/` website.
 
 ## Install
 
 | What | How |
 |---|---|
-| Installer for any Mac | `./make_installer.sh` builds `dist/Grainhouse-Installer.pkg`. It installs `Grainhouse.app` to `/Applications` and the Resolve node to `/Library/OFX/Plugins`. The package is unsigned: on other Macs, right-click it > Open. |
+| Mac | Download `Grainhouse-<version>.pkg` from [Releases](https://github.com/Dfraancc/grainhouse/releases/latest). It installs `Grainhouse.app` to `/Applications` and the Resolve node to `/Library/OFX/Plugins`. The package is unsigned: right-click it > Open. |
+| Windows | Download `Grainhouse-<version>-Windows.exe` from [Releases](https://github.com/Dfraancc/grainhouse/releases/latest). It installs the editor to Program Files and the node to `Common Files\OFX\Plugins`. Unsigned, so SmartScreen asks once: More info > Run anyway. |
+| Mac installer from source | `./make_installer.sh` builds `dist/Grainhouse-Installer.pkg`. |
 | Build only | `./build.sh` builds `Grainhouse.app` and `Grainhouse.ofx.bundle`. `./build.sh --test` also runs the self-tests. |
 | Browser | Serve the folder (`python3 -m http.server`) and open `index.html`. Add `?selftest` to run the tests. |
 
 Restart Resolve after installing the node.
 
-## Workflow: 7 steps
+## Pro mode: 7 steps
 
-Keys `1`-`7` jump to a step. Each step has an on/off switch and a Reset. Changed values show in the accent colour.
+Switch with **Simple | Pro** in the top bar. Keys `1`-`7` jump to a step. Each step has an on/off switch and a Reset. Changed values show in the accent colour.
 
 | # | Step | What you do |
 |---|---|---|
@@ -106,8 +114,9 @@ Limits: the node applies colour only. Grain, halation, bloom and vignette are sp
 
 | Format | Contents |
 |---|---|
-| Still image, PNG | Full resolution, full grade with effects, no overlays or split |
-| Batch, PNG | The current grade applied to several stills |
+| Still image, PNG 16-bit | Full resolution, full grade with effects, lossless (float readback, no 8-bit step) |
+| Still image, TIFF 16-bit / PNG 8-bit | Pro: TIFF for finishing, 8-bit PNG when a small file matters |
+| Batch, PNG 16-bit | The current grade applied to several stills |
 | LUT 65 / 33 point, `.cube` | Colour only (no spatial effects, no qualifier window). Input: the chosen camera profile. Output: Rec.709, gamma 2.4 |
 | Grade, `.json` | All settings, curves, point grades and LUT reference. Load grade restores it |
 
@@ -115,7 +124,7 @@ There is no video export: grade video in Resolve with the node or an exported LU
 
 ## Folders
 
-`luts/` bundled LUTs and credits · `ofx/` Resolve node · `app/` macOS wrapper · `tools/` LUT fetcher, e2e tests · `research/` colour-science and UX notes.
+`luts/` bundled LUTs and credits · `ofx/` Resolve node · `app/` macOS wrapper · `app-win/` + `installer-win/` Windows · `docs/` website · `tools/` e2e tests, skin harness, white-balance eval · `research/` colour-science and UX notes.
 
 ## Roadmap
 
