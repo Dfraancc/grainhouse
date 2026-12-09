@@ -2317,10 +2317,26 @@ function scopeNow(){ renderTo(scopeFB, SW, SH, srcTex, {}); return readScope(); 
 // Auto white balance: neutralise what should be grey (near-neutral pixels, refined over passes).
 function autoWB(){ fitTo([1,1,1,1], false, neutralMean, 6); }
 // Auto skin: measure the skin hue after white balance, then turn it onto the skin line (luma kept).
+// Perceptual skin hue (Oklab, degrees) of the skin patch of a scope frame: skin ~40-70, green-yellow above ~85.
+function skinOkHue(px, s){
+  const dec = v => Math.pow(clamp(v, 0, 1), 2.4), R = Math.round(Math.min(SW, SH)*.08), cx = Math.round(s.at[0]*SW), cy = Math.round(s.at[1]*SH), lin = [0, 0, 0];
+  let n = 0;
+  for(let y = Math.max(0, cy - R); y < Math.min(SH, cy + R); y++) for(let x = Math.max(0, cx - R); x < Math.min(SW, cx + R); x++){
+    const k = (y*SW + x)*4, r = px[k], g = px[k+1], b = px[k+2];
+    if(skinWeight(skinHue([r, g, b])) <= .3) continue; lin[0] += dec(r); lin[1] += dec(g); lin[2] += dec(b); n++; }
+  if(!n) return null;
+  const [r, g, b] = lin.map(v => v/n), l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b), m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b),
+    c = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b), A = 1.9779984951*l - 2.4285922050*m + .4505937099*c, B = .0259040371*l + .7827717662*m - .8086757660*c;
+  const h = Math.atan2(B, A)*180/Math.PI; return h < 0 ? h + 360 : h; }
+// Auto skin: rotate the skin patch onto the 123 degree line. Guard: a rotation that leaves the patch above Oklab 85
+// (green-yellow) and greener than before is dropped, so a strong cast is not pushed further green.
 function autoSkin(){
-  S.skinRot = 0; S.skinSat = 1; const s0 = skinStats(scopeNow()); if(!s0) return null;
+  S.skinRot = 0; S.skinSat = 1; const px0 = scopeNow(), s0 = skinStats(px0); if(!s0) return null;
+  const okBefore = skinOkHue(px0, s0);
   S.skinHue = s0.hue; S.skinRot = clamp(123 - s0.hue, -30, 30);
   for(let it=0; it<2; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + 123 - s.hue, -30, 30); }
+  const pxA = scopeNow(), sA = skinStats(pxA), okAfter = sA ? skinOkHue(pxA, sA) : null;
+  if(okAfter != null && okAfter > 85 && (okBefore == null || okAfter > okBefore)) S.skinRot = 0;
   return s0;
 }
 // Auto exposure in stops. With skin in frame: skin to AE_SKIN (60 IRE, display) in scene linear. Without: the
@@ -2346,8 +2362,9 @@ function balanceToSkin(){
   let best = null;
   for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
     S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
-    const px = scopeNow(), s = skinStats(px); if(!s) continue;
-    const cost = wrap(s.hue-123)**2 + (1000*grey(px))**2;
+    // Neutrals decide; skin only breaks near-ties. A full-weight skin term pulled whole frames green (owner report
+    // 2026-12-09: tint -0.30 on a daylight clip with 109 deg skin). Skin is turned locally by autoSkin instead.
+    const px = scopeNow(), s = skinStats(px), cost = (1000*grey(px))**2 + (s ? .02*wrap(s.hue-123)**2 : 0);
     if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
   S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
 }
