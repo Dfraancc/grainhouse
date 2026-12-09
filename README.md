@@ -1,4 +1,16 @@
-# Grainhouse
+<p align="center"><img src="docs/icon.png" width="112" alt="Grainhouse icon"></p>
+<h1 align="center">Grainhouse</h1>
+<p align="center">Colour grading for macOS and DaVinci Resolve: skin, exposure and film emulation that hold up at 100%.</p>
+<p align="center">
+<a href="https://github.com/sqjoqw/grainhouse/releases/latest"><img src="https://img.shields.io/github/v/release/sqjoqw/grainhouse?label=download&color=d4a24c" alt="Download"></a>
+<img src="https://img.shields.io/badge/macOS-13%2B-555" alt="macOS 13+">
+<img src="https://img.shields.io/badge/DaVinci%20Resolve-OFX%20node-555" alt="Resolve OFX node">
+</p>
+
+![Grainhouse with the skin tools on a portrait](docs/screenshot.png)
+
+**[Download the installer](https://github.com/sqjoqw/grainhouse/releases/latest)**. Free to use, see [LICENSE](LICENSE). Made by Daniel Franc.
+
 
 A colour-grading app for macOS. It takes log or Rec.709 footage to a finished, film-style Rec.709 grade in 7 steps, and gives the grade back to DaVinci Resolve as a node.
 
