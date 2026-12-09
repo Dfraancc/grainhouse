@@ -5,11 +5,16 @@ const LW = [.2126, .7152, .0722];
 const ycc = (r, g, b) => { const y = LW[0]*r + LW[1]*g + LW[2]*b; return [y, (b-y)/1.8556, (r-y)/1.5748]; };
 const ang = (cb, cr) => { let a = Math.atan2(cr, cb)*180/Math.PI; return a < 0 ? a + 360 : a; };
 const enc = v => Math.pow(Math.min(Math.max(v, 0), 1), 1/2.4), dec = v => Math.pow(Math.min(Math.max(v, 0), 1), 2.4);
+// Perceptual skin hue: Oklab hue (degrees) of a linear sRGB colour. Skin sits near 40-70; green-yellow is above ~85.
+const oklabHue = ([r, g, b]) => { const l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b), m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b),
+  s = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b), A = 1.9779984951*l - 2.4285922050*m + .4505937099*s, B = .0259040371*l + .7827717662*m - .8086757660*s;
+  let h = Math.atan2(B, A)*180/Math.PI; return h < 0 ? h + 360 : h; };
 
 // Degradations in scene linear. pink/green/warm/cool are WB casts; under/over are exposure; log is generic-log encoded.
 const VARIANTS = {
   orig: {g:[1,1,1]}, pink: {g:[1.10,.86,1.04]}, green: {g:[.90,1.10,.88]}, warm: {g:[1.18,1,.78]}, cool: {g:[.84,1,1.22]},
   under: {g:[1,1,1], ev:-2}, over: {g:[1,1,1], ev:1.5}, log: {g:[1,1,1], log:true}, pinklog: {g:[1.08,.9,1.02], log:true, ev:-.7},
+  greenX: {g:[.7,1.3,.7]}, greenXlog: {g:[.7,1.3,.7], log:true}, magXlog: {g:[1.3,.7,1.2], log:true},
 };
 // black-and-white photo and a stylised magenta-lit one: no natural skin to measure
 const SKIP = ['u1522075469751-3a6694fb2f61.jpg', 'u1534528741775-53994a69daeb.jpg'];
@@ -33,16 +38,16 @@ function measure(face, V){
   renderTo(scopeFB, SW, SH, srcTex, {}); const px = readScope();
   const at = (u, v) => { const X = Math.min(SW-1, Math.floor(u*SW)), Y = Math.min(SH-1, Math.floor((1-v)*SH)), i = (Y*SW+X)*4; return [px[i], px[i+1], px[i+2]]; };
   // skin: cheeks and nose band of the face box (above the mouth, below the eyes); independent of the app's qualifier
-  const [fx, fy, fw, fh] = face; let sx = 0, sy = 0, yy = 0, n = 0, cs = 0;
+  const [fx, fy, fw, fh] = face; let sx = 0, sy = 0, yy = 0, n = 0, cs = 0; const lin = [0, 0, 0];
   for(let v = fy + fh*.42; v < fy + fh*.68; v += 1/SH) for(let u = fx + fw*.22; u < fx + fw*.78; u += 1/SW){
-    const [y, cb, cr] = ycc(...at(u, v)), c = Math.hypot(cb, cr); if(y < .1 || y > .97 || c < .01) continue;
-    sx += cb/c; sy += cr/c; yy += y; cs += c; n++;
+    const q = at(u, v), [y, cb, cr] = ycc(...q), c = Math.hypot(cb, cr); if(y < .1 || y > .97 || c < .01) continue;
+    sx += cb/c; sy += cr/c; yy += y; cs += c; n++; lin[0] += dec(q[0]); lin[1] += dec(q[1]); lin[2] += dec(q[2]);
   }
   const chip = l => { const [x0, y0, s] = V.chipBox, m = [0,0,0]; let k = 0;
     for(let v = (y0+s*.25)/V.H; v < (y0+s*.75)/V.H; v += 1/SH) for(let u = (x0+s*.25 + l*(s+4))/V.W; u < (x0+s*.75 + l*(s+4))/V.W; u += 1/SW){ const q = at(u, v); m[0]+=q[0]; m[1]+=q[1]; m[2]+=q[2]; k++; }
     const [y, cb, cr] = ycc(m[0]/k, m[1]/k, m[2]/k); return {ire: +(100*y).toFixed(1), chroma: +(100*Math.hypot(cb, cr)).toFixed(2)}; };
   let clip = 0; for(let i = 0; i < SW*SH*4; i += 4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) clip++;
-  return {skinAng: +ang(sx, sy).toFixed(1), skinIRE: +(100*yy/n).toFixed(1), skinChroma: +(100*cs/n).toFixed(2), grey: chip(0), white: chip(1), clip: +(100*clip/(SW*SH)).toFixed(2)};
+  return {okHue: +oklabHue(lin.map(v => v/n)).toFixed(1), skinAng: +ang(sx, sy).toFixed(1), skinIRE: +(100*yy/n).toFixed(1), skinChroma: +(100*cs/n).toFixed(2), grey: chip(0), white: chip(1), clip: +(100*clip/(SW*SH)).toFixed(2)};
 }
 
 const ALGOS = {
