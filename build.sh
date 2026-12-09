@@ -59,10 +59,15 @@ echo "built $OFX"
 if [[ "${1:-}" == "--test" ]]; then
   "$APP/Contents/MacOS/Grainhouse" --selftest
   # Resolve hand-off without Resolve: fake node files in, app grades and applies, node code decodes the result.
-  T=$(mktemp -d); "${CXX[@]}" ofx/test_core.cpp -lz -o "$T/test_core"
-  "$T/test_core" make "$T"
-  perl -e 'alarm 120; exec @ARGV' "$APP/Contents/MacOS/Grainhouse" --resolve "$T" --autoapply >/dev/null
-  "$T/test_core" check "$T"; rm -rf "$T"
+  # Run it for Rec.709 data (0) and S-Log3 (2): the second exercises the camera decode table the node uses for halation and bloom.
+  B=$(mktemp -d); "${CXX[@]}" ofx/test_core.cpp -lz -o "$B/test_core"
+  for IN in 0 2; do
+    T=$(mktemp -d)
+    "$B/test_core" make "$T" $IN
+    perl -e 'alarm 120; exec @ARGV' "$APP/Contents/MacOS/Grainhouse" --resolve "$T" --autoapply >/dev/null
+    "$B/test_core" check "$T"; rm -rf "$T"
+  done
+  rm -rf "$B"
 fi
 # Update the installed app in place when it is yours to write (once: sudo chown -R "$USER" /Applications/Grainhouse.app);
 # otherwise ./make_installer.sh. The Resolve node only needs the installer when ofx/ changes.

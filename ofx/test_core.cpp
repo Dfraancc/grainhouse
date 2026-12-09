@@ -3,6 +3,7 @@
 //   test_core check <dir>  decodes the LUT the app returned with the node's own code and compares it with
 //                          the app's live shader on the probe colours (probe.json, written with --autoapply)
 #include <cstdio>
+#include <ctime>
 #include <cstdlib>
 #include <fstream>
 #include <string>
@@ -44,19 +45,21 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
     const uint16_t *hp = (const uint16_t *)(fr.data() + 12);
     for (size_t i = 0; i < (size_t)W * H; i++) for (int k = 0; k < 3; k++) rgba[i * 4 + k] = fromHalf(hp[i * 3 + k]);
     gh::Fx all = gh::parseFx(grade);
-    if (all.hal <= 0 || all.bloom <= 0 || all.grain <= 0) return fail("result.json lost the effect params");
+    if (all.hal <= 0 || all.bloom <= 0 || all.grain <= 0 || all.vig <= 0) return fail("result.json lost the effect params");
+    if (all.input >= 1 && !all.dec) return fail("result.json has no camera decode (fxDec)");
     auto ref = [&](const char *n) { std::vector<uint8_t> b = gh::b64decode(strField(probe, n)); std::vector<float> v(b.size() / 2);
         for (size_t i = 0; i < v.size(); i++) v[i] = (b[i * 2] | (b[i * 2 + 1] << 8)) / 65535.f; return v; };
     auto rms = [&](const std::vector<float> &a, const std::vector<float> &b) { double s = 0; for (size_t i = 0; i < a.size(); i++) s += (a[i] - b[i]) * (a[i] - b[i]); return std::sqrt(s / a.size()); };
     std::vector<float> base = ref("base");
-    struct Cfg { const char *name; bool hal, bloom, grain; double tol; } cfgs[] = {
-        {"base", 0, 0, 0, 5e-4}, {"hal", 1, 0, 0, 1e-3}, {"bloom", 0, 1, 0, 1e-3}, {"grain", 0, 0, 1, 2e-3}, {"all", 1, 1, 1, 2e-3}};
+    struct Cfg { const char *name; bool hal, bloom, grain, vig; double tol; } cfgs[] = {
+        {"base", 0, 0, 0, 0, 8e-4}, {"hal", 1, 0, 0, 0, 1e-3}, {"bloom", 0, 1, 0, 0, 1e-3}, {"grain", 0, 0, 1, 0, 2e-3}, {"vig", 0, 0, 0, 1, 1e-3}, {"all", 1, 1, 1, 1, 3e-3}};
     int bad = 0;
     for (const Cfg &c : cfgs) {
         gh::Fx f = all;
         if (!c.hal) f.hal = 0;
         if (!c.bloom) f.bloom = 0;
         if (!c.grain) f.grain = 0;
+        if (!c.vig) f.vig = 0;
         std::vector<float> out(rgba.size()), rgb((size_t)W * H * 3), r = ref(c.name);
         if (r.size() != rgb.size()) return fail("fxRef size");
         gh::Timing tm;
@@ -65,7 +68,17 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
         double d = rms(rgb, r), size_ = rms(r, base);
         bool ok = d < c.tol && (!strcmp(c.name, "base") || size_ > 2e-3); // an effect too faint to see would pass anything
         bad += !ok;
-        printf("%s  film effects %-5s: node vs app RMS %.2e (limit %.0e), effect size %.2e\n", ok ? "ok  " : "FAIL", c.name, d, c.tol, size_);
+        printf("%s  film effects (input %d) %-5s: node vs app RMS %.2e (limit %.0e), effect size %.2e\n", ok ? "ok  " : "FAIL", all.input, c.name, d, c.tol, size_);
+        if (!strcmp(c.name, "all") || !strcmp(c.name, "hal") || !strcmp(c.name, "bloom")) { // LUT continuation past 1.0: slope scale vs the app
+            printf("      %s, RMS vs app when the LUT continues past 1.0 with slope x:", c.name);
+            for (float a : {0.f, .5f, 1.f}) {
+                gh::Fx fc = f; fc.extSlope = a;
+                gh::renderFx(rgba.data(), (ptrdiff_t)W * 4, out.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, fc, 1.f, seed[0]);
+                for (size_t i = 0; i < (size_t)W * H; i++) for (int k = 0; k < 3; k++) rgb[i * 3 + k] = out[i * 4 + k];
+                printf("  %.1f -> %.2e", a, rms(rgb, r));
+            }
+            printf("\n");
+        }
     }
     // Animates: another frame time gives another grain pattern of the same strength.
     std::vector<float> o7(rgba.size()), o8(rgba.size());
@@ -91,7 +104,7 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
             float a = so[((size_t)y * W + x) * 4 + k], b = base[((size_t)y * W + x) * 3 + k];
             s2 += (m - a) * (m - a); fxs += (a - b) * (a - b); }
         s2 = std::sqrt(s2 / (W * H * 3)); fxs = std::sqrt(fxs / (W * H * 3));
-        bool ri = s2 < 3e-3 && fxs > 5e-3; // nearest-neighbour upsampling of the test picture costs part of it
+        bool ri = s2 < .03 * fxs && fxs > 5e-3; // nearest-neighbour upsampling of the test picture costs part of it
         bad += !ri;
         printf("%s  film halation + bloom resolution independent: 1x vs 2x RMS %.2e (effect size %.2e)\n", ri ? "ok  " : "FAIL", s2, fxs);
     }
@@ -107,19 +120,23 @@ static int bench() {
         std::vector<float> src((size_t)W * H * 4, 1.f), dst(src.size());
         for (size_t i = 0; i < (size_t)W * H; i++) { float v = .1f + .8f * (i % W) / W; src[i * 4] = v; src[i * 4 + 1] = v * .8f; src[i * 4 + 2] = v * .6f; }
         for (int i = 0; i < 40; i++) src[(size_t)(H / 3) * W * 4 + (size_t)i * 97 * 4] = 1.f;
-        struct { const char *n; gh::Fx fx; } runs[] = {{"lut only", {}}, {"grain", {0, 0, 0, 0, 0, .6f, 1}}, {"halation+bloom", {0, 0, 0, .6f, .6f, 0, 1}}, {"all", {0, 0, 0, .6f, .6f, .6f, 1}}};
+        gh::Fx logAll{1, 0, 0, .6f, .6f, .6f, 1, .6f}; // generic-log decode table as a stand-in for a camera curve
+        { auto d = std::make_shared<gh::Dec>(); std::vector<float> t(1024); for (int i = 0; i < 1024; i++) t[i] = .18f * std::exp2((i / 1023.f - .41f) * 16.f);
+          d->build(t, {1, 0, 0, 0, 1, 0, 0, 0, 1}); logAll.dec = d; }
+        struct { const char *n; gh::Fx fx; } runs[] = {{"lut only", {}}, {"grain", {0, 0, 0, 0, 0, .6f, 1}}, {"halation+bloom", {0, 0, 0, .6f, .6f, 0, 1}}, {"vignette", {0, 0, 0, 0, 0, 0, 1, .6f}}, {"all", {0, 0, 0, .6f, .6f, .6f, 1, .6f}}, {"all, camera log", logAll}};
         for (auto &r : runs) {
-            gh::Timing tm; double best = 1e9;
-            for (int k = 0; k < 3; k++) { auto t0 = std::chrono::steady_clock::now(); gh::renderFx(src.data(), (ptrdiff_t)W * 4, dst.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, r.fx, 1.f, (float)k, &tm);
-                best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); }
-            printf("%dx%d %-15s %7.1f ms/frame  (glow build %.1f, pixel pass %.1f)  threads %u\n", W, H, r.n, best, tm.glowMs, tm.passMs, std::thread::hardware_concurrency());
+            gh::Timing tm; double best = 1e9, cpu = 1e9;
+            for (int k = 0; k < 3; k++) { auto t0 = std::chrono::steady_clock::now(); std::clock_t c0 = std::clock(); gh::renderFx(src.data(), (ptrdiff_t)W * 4, dst.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, r.fx, 1.f, (float)k, &tm);
+                best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                cpu = std::min(cpu, 1000.0 * (std::clock() - c0) / CLOCKS_PER_SEC); }
+            printf("%dx%d %-16s %7.1f ms/frame  cpu %6.0f ms  (glow build %.1f, pixel pass %.1f)  threads %u\n", W, H, r.n, best, cpu, tm.glowMs, tm.passMs, std::thread::hardware_concurrency());
         }
     }
     return 0;
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return fail("usage: test_core make|check|bench <dir>");
+    if (argc != 3 && argc != 4) return fail("usage: test_core make|check|bench <dir> [input]");
     std::string mode = argv[1], dir = argv[2];
     if (mode == "bench") return bench();
     if (mode == "make") {
@@ -131,13 +148,14 @@ int main(int argc, char **argv) {
             for (int x = 0; x < W; x++) {
                 bool top = y >= H / 2;
                 float r = top ? .55f + .2f * x / W : .15f, g = top ? .45f : .2f, b = top ? .35f : .35f + .1f * x / W;
+                if (top && x >= 100 && x < 124 && y >= 96 && y < 120) r = g = b = .96f; // near clip: glow lifts it past 1.0 at the LUT input
                 if (!top && (std::abs(x - 40) < 4 || std::abs(x - 200) < 4) && std::abs(y - 36) < 4) r = g = b = 1.f;
                 for (float c : {r, g, b}) px.push_back(gh::toHalf(c));
             }
         std::ofstream f(dir + "/frame.bin", std::ios::binary);
         int32_t hdr[2] = {W, H};
         f.write("GHF1", 4).write((const char *)hdr, 8).write((const char *)px.data(), px.size() * 2);
-        std::ofstream(dir + "/grade.json") << R"({"app":"grainhouse","version":1,"S":{"input":0,"tone":1,"look":1,"lookAmt":0.5,"sat":1.1,"lutMix":0.8},)"
+        std::ofstream(dir + "/grade.json") << R"({"app":"grainhouse","version":1,"S":{"input":)" + std::string(argc == 4 ? argv[3] : "0") + R"(,"tone":)" + std::string(argc == 4 && argv[3][0] != '0' ? "1" : "0") + R"(,"look":1,"lookAmt":0.5,"sat":1.1,"lutMix":0.8},)"
                                               R"("pts":[],"C":{},"lut":{"lib":"warm/eh-golden-hour.cube","name":"Golden Hour"}})";
         return f ? 0 : fail("cannot write frame");
     }

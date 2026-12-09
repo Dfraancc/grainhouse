@@ -4,21 +4,64 @@
 // Order, as in the app: halation + bloom in scene linear BEFORE the grade, grain on the graded picture AFTER it.
 // The node's grade is a LUT, so the glow is mixed into the input here and the LUT then sees the lifted picture.
 // Exposure commutes with that mix (it is linear), so it is applied before and divided out again.
-// shortcut: glow needs input 0 (Rec.709 data) or 1 (generic log); camera log inputs need a gamut matrix and per-camera
-// curves, so they get grain only. Upgrade by sending the decode as a table in result.json.
+// Camera log inputs: the app sends the decode as a 1D table (code -> camera linear, same for R, G, B) and the 3x3 gamut
+// matrix in the grade ("fxDec"); the node inverts the table once into a log2 lookup. Rec.709 data (input 0) is plain gamma 2.4.
+// Glow can push a pixel past 1.0 at the LUT input: the LUT is continued from its last cell with a damped slope (applyLutExt).
+// Glow after the LUT in display space was tried and is 10-40x further from the app (RMS 1e-2 .. 5e-2), so it is not used.
 #pragma once
 #include <array>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <functional>
+#include <memory>
 #include <thread>
 #include "ghcore.h"
 
 namespace gh {
 
+// Camera decode: table t[0..N-1] (code i/(N-1) -> linear), matrix m (camera -> Rec.709, row-major) and its inverse,
+// and the table inverted over log2(x) in [-24, 8) for the way back.
+struct Dec {
+    std::vector<float> t, inv;
+    float m[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}, mi[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    bool ok = false;
+    static constexpr int kInv = 4096;
+    static constexpr float kLo = -24.f, kSpan = 32.f;
+    void build(std::vector<float> table, const std::vector<float> &colMajor) {
+        t = std::move(table);
+        if (t.size() < 16 || colMajor.size() != 9) return;
+        for (size_t i = 1; i < t.size(); i++) t[i] = std::max(t[i], t[i - 1] + 1e-9f); // strictly increasing, so it inverts
+        for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m[r * 3 + c] = colMajor[c * 3 + r];
+        float a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5], g = m[6], h = m[7], i = m[8];
+        float A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+        if (std::fabs(det) < 1e-9f) return;
+        float id = 1 / det, M[9] = {A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d};
+        for (int k = 0; k < 9; k++) mi[k] = M[k] * id;
+        inv.resize(kInv);
+        for (int j = 0; j < kInv; j++) { // binary search of 2^u in the table
+            float x = std::exp2(kLo + kSpan * j / (kInv - 1));
+            size_t lo = 0, hi = t.size() - 1;
+            if (x <= t[0]) { inv[j] = 0; continue; }
+            if (x >= t[hi]) { inv[j] = 1; continue; }
+            while (hi - lo > 1) { size_t mid = (lo + hi) / 2; (t[mid] <= x ? lo : hi) = mid; }
+            inv[j] = (lo + (x - t[lo]) / (t[hi] - t[lo])) / (t.size() - 1);
+        }
+        ok = true;
+    }
+    float decode(float c) const { // linear interpolation, code clamped to 0..1
+        float f = std::min(std::max(c, 0.f), 1.f) * (t.size() - 1); int i = std::min((int)f, (int)t.size() - 2);
+        return t[i] + (t[i + 1] - t[i]) * (f - i);
+    }
+    float encode(float x) const;
+};
+
 struct Fx {
     int input = 0, fmt = 0;
-    float exp = 0, hal = 0, bloom = 0, grain = 0, grainSize = 1;
-    bool glow() const { return (hal > 0 || bloom > 0) && input <= 1; }
+    float exp = 0, hal = 0, bloom = 0, grain = 0, grainSize = 1, vig = 0;
+    float extSlope = .5f; // share of the last LUT cell's slope that continues past 1.0 (0: clamp, 1: straight on). Measured vs the app: hal likes 1, bloom likes 0
+    std::shared_ptr<const Dec> dec; // camera inputs (>= 1)
+    bool glow() const { return (hal > 0 || bloom > 0) && (input == 0 || (dec && dec->ok)); }
 };
 
 // Number after "key": in the grade JSON (S holds every key once).
@@ -27,19 +70,56 @@ inline float jnum(const std::string &j, const char *key, float def) {
     size_t i = j.find(k);
     return i == std::string::npos ? def : strtof(j.c_str() + i + k.size(), nullptr);
 }
+inline std::vector<float> jarr(const std::string &j, const char *key) { // "key":[a,b,c]
+    std::vector<float> v;
+    size_t i = j.find(std::string("\"") + key + "\":[");
+    if (i == std::string::npos) return v;
+    const char *p = j.c_str() + j.find('[', i) + 1;
+    while (*p && *p != ']') { char *e; v.push_back(strtof(p, &e)); if (e == p) break; p = e; while (*p == ',' || *p == ' ') p++; }
+    return v;
+}
 inline Fx parseFx(const std::string &grade) {
     Fx f;
     f.input = (int)jnum(grade, "input", 0); f.fmt = std::min(2, std::max(0, (int)jnum(grade, "fmt", 0)));
     f.exp = jnum(grade, "exp", 0); f.hal = jnum(grade, "hal", 0); f.bloom = jnum(grade, "bloom", 0);
-    f.grain = jnum(grade, "grain", 0); f.grainSize = jnum(grade, "grainSize", 1);
+    f.grain = jnum(grade, "grain", 0); f.grainSize = jnum(grade, "grainSize", 1); f.vig = jnum(grade, "vig", 0);
+    if (f.input >= 1) { auto d = std::make_shared<Dec>(); d->build(jarr(grade, "dec"), jarr(grade, "mat")); if (d->ok) f.dec = d; }
     return f;
 }
 
+// Persistent worker threads: a frame makes ~14 parallel passes, and spawning threads for each cost milliseconds.
+class Pool {
+    std::vector<std::thread> th_;
+    std::mutex m_; std::condition_variable cv_, done_;
+    std::function<void(int)> job_; int next_ = 0, total_ = 0, running_ = 0; bool quit_ = false;
+    void work() {
+        std::unique_lock<std::mutex> l(m_);
+        for (;;) {
+            cv_.wait(l, [&] { return quit_ || next_ < total_; });
+            if (quit_) return;
+            int i = next_++; running_++;
+            l.unlock(); job_(i); l.lock();
+            if (--running_ == 0 && next_ >= total_) done_.notify_all();
+        }
+    }
+public:
+    Pool() { unsigned n = std::max(1u, std::thread::hardware_concurrency()); for (unsigned i = 0; i < n; i++) th_.emplace_back([this] { work(); }); }
+    ~Pool() { { std::lock_guard<std::mutex> l(m_); quit_ = true; } cv_.notify_all(); for (auto &t : th_) t.join(); }
+    unsigned size() const { return (unsigned)th_.size(); }
+    void run(int n, const std::function<void(int)> &f) { // f(0..n-1), blocks until all are done; one caller at a time per pool
+        std::unique_lock<std::mutex> l(m_);
+        job_ = f; next_ = 0; total_ = n; cv_.notify_all();
+        done_.wait(l, [&] { return next_ >= total_ && running_ == 0; });
+        total_ = 0;
+    }
+};
+inline Pool &pool() { static Pool p; return p; }
+inline std::mutex &poolLock() { static std::mutex m; return m; } // Resolve may render two frames at once: they take turns
+
 template <class F> inline void parallelRows(int y0, int y1, F f) {
-    int n = std::max(1, std::min((int)std::thread::hardware_concurrency(), y1 - y0));
-    std::vector<std::thread> pool;
-    for (int i = 0; i < n; i++) pool.emplace_back([=, &f] { f(y0 + (y1 - y0) * i / n, y0 + (y1 - y0) * (i + 1) / n); });
-    for (auto &t : pool) t.join();
+    int n = std::max(1, std::min((int)pool().size(), y1 - y0));
+    std::lock_guard<std::mutex> g(poolLock());
+    pool().run(n, [&](int i) { f(y0 + (y1 - y0) * i / n, y0 + (y1 - y0) * (i + 1) / n); });
 }
 
 struct Img { int w = 0, h = 0; std::vector<float> d; Img() {} Img(int W, int H) : w(W), h(H), d((size_t)W * H * 3) {} };
@@ -54,45 +134,60 @@ template <int C> inline void bilin(const float *base, ptrdiff_t stride, int w, i
 }
 inline void sample(const Img &im, float u, float v, float *o) { bilin<3>(im.d.data(), (ptrdiff_t)im.w * 3, im.w, im.h, u, v, o); }
 
+struct GammaTables { // x^2.4 over 0..1, and x^(1/2.4) over sqrt(x) (steep at 0, so that table is on sqrt)
+    float up[4097], down[4097];
+    GammaTables() { for (int i = 0; i <= 4096; i++) { up[i] = std::pow(i / 4096.f, 2.4f); down[i] = std::pow(i / 4096.f, 2 / 2.4f); } }
+};
 // log2 / exp2 from 2048-entry tables with linear interpolation (error < 1e-7): pow() dominated the glow pass.
 struct FastTables {
     float lg[2049], ex[2049];
     FastTables() { for (int i = 0; i <= 2048; i++) { lg[i] = std::log2(1.f + i / 2048.f); ex[i] = std::exp2(i / 2048.f); } }
 };
+inline const FastTables kFast;
+inline const GammaTables kGamma;
 inline float flog2(float x) { // x > 0, normal
-    static const FastTables T;
     uint32_t b; std::memcpy(&b, &x, 4);
     float f = (b & 0x7fffff) * (2048.f / 8388608.f); int i = (int)f;
-    return (float)((int)(b >> 23) - 127) + T.lg[i] + (T.lg[i + 1] - T.lg[i]) * (f - i);
+    return (float)((int)(b >> 23) - 127) + kFast.lg[i] + (kFast.lg[i + 1] - kFast.lg[i]) * (f - i);
 }
 inline float fexp2(float y) {
-    static const FastTables T;
     y = std::min(std::max(y, -126.f), 126.f);
     float fl = std::floor(y), f = (y - fl) * 2048.f; int i = std::min((int)f, 2047);
     uint32_t b = (uint32_t)((int)fl + 127) << 23; float p; std::memcpy(&p, &b, 4);
-    return p * (T.ex[i] + (T.ex[i + 1] - T.ex[i]) * (f - i));
+    return p * (kFast.ex[i] + (kFast.ex[i + 1] - kFast.ex[i]) * (f - i));
 }
 inline float fpow(float x, float e) { return x <= 1e-9f ? 0.f : fexp2(e * flog2(x)); }
-// Rec.709-data gamma 2.4 as 4096-entry tables: x^2.4 over 0..1, and x^(1/2.4) over sqrt(x) (steep at 0, so the table is on sqrt).
-// Values outside 0..1 take the slow path (to-linear) or clamp (from-linear: the LUT clamps its input to 1 anyway).
-struct GammaTables {
-    float up[4097], down[4097];
-    GammaTables() { for (int i = 0; i <= 4096; i++) { up[i] = std::pow(i / 4096.f, 2.4f); down[i] = std::pow(i / 4096.f, 2 / 2.4f); } }
-};
-inline float toLin(int input, float c) {
-    if (input != 0) return .18f * fexp2((c - .41f) * 16.f);
-    static const GammaTables T;
+inline float toLinG(float c) { // gamma 2.4
     if (!(c > 0.f)) return 0.f;
     if (c >= 1.f) return fpow(c, 2.4f);
     float f = c * 4096.f; int i = (int)f;
-    return T.up[i] + (T.up[i + 1] - T.up[i]) * (f - i);
+    return kGamma.up[i] + (kGamma.up[i + 1] - kGamma.up[i]) * (f - i);
 }
-inline float fromLin(int input, float l) {
-    if (input != 0) return flog2(std::max(l, 1e-9f) / .18f) / 16.f + .41f;
-    static const GammaTables T;
+inline float fromLinG(float l) { // past 1.0 the code goes past 1.0 too: applyLutExt continues the LUT there
     if (!(l > 0.f)) return 0.f;
-    float f = std::min(std::sqrt(l), 1.f) * 4096.f; int i = std::min((int)f, 4095);
-    return T.down[i] + (T.down[i + 1] - T.down[i]) * (f - i);
+    if (l >= 1.f) return fpow(l, 1 / 2.4f);
+    float f = std::sqrt(l) * 4096.f; int i = std::min((int)f, 4095);
+    return kGamma.down[i] + (kGamma.down[i + 1] - kGamma.down[i]) * (f - i);
+}
+inline float Dec::encode(float x) const { // linear (camera primaries) -> code, over log2(x)
+    if (x <= t[0]) return 0.f;
+    float f = (flog2(x) - kLo) * ((kInv - 1) / kSpan);
+    if (f >= kInv - 1) return 1.f;
+    f = std::max(f, 0.f);
+    int i = (int)f;
+    return inv[i] + (inv[i + 1] - inv[i]) * (f - i);
+}
+// Input code -> scene linear Rec.709 (before exposure), and back. Out-of-gamut results from the matrix can be negative: the
+// way back clamps them to 0.
+inline void toLin3(const Fx &fx, const float c[3], float o[3]) {
+    if (fx.input == 0 || !fx.dec) { for (int k = 0; k < 3; k++) o[k] = toLinG(c[k]); return; }
+    const Dec &d = *fx.dec; float x[3] = {d.decode(c[0]), d.decode(c[1]), d.decode(c[2])};
+    for (int r = 0; r < 3; r++) o[r] = d.m[r * 3] * x[0] + d.m[r * 3 + 1] * x[1] + d.m[r * 3 + 2] * x[2];
+}
+inline void fromLin3(const Fx &fx, const float l[3], float o[3]) {
+    if (fx.input == 0 || !fx.dec) { for (int k = 0; k < 3; k++) o[k] = fromLinG(l[k]); return; }
+    const Dec &d = *fx.dec;
+    for (int r = 0; r < 3; r++) o[r] = d.encode(d.mi[r * 3] * l[0] + d.mi[r * 3 + 1] * l[1] + d.mi[r * 3 + 2] * l[2]);
 }
 inline float smooth(float a, float b, float x) { float t = std::min(std::max((x - a) / (b - a), 0.f), 1.f); return t * t * (3 - 2 * t); }
 
@@ -174,7 +269,8 @@ inline void buildGlow(const float *src, ptrdiff_t stride, int w, int h, const Fx
                 for (int i = 0; i < 4; i++) {
                     bilin<4>(src, stride, w, h, (x + .5f + ((i & 1) * 2 - 1) * .25f) / ww, (y + .5f + ((i >> 1) * 2 - 1) * .25f) / hh, t);
                     float l[3], m = 0;
-                    for (int c = 0; c < 3; c++) { l[c] = toLin(fx.input, t[c]) * k; m = std::max(m, l[c]); }
+                    toLin3(fx, t, l);
+                    for (int c = 0; c < 3; c++) { l[c] *= k; m = std::max(m, l[c]); }
                     float r = fx.input == 0 ? 1 + 2 * smooth(.85f, 1.f, m) : 1.f; // clipped display white: rebuild ~1.6 EV of highlight
                     for (int c = 0; c < 3; c++) s[c] += l[c] * r;
                 }
@@ -223,6 +319,21 @@ inline void upRow(const Img &im, const Axis &ax, int y0, int y1, float fy, int w
         for (int k = 0; k < 3; k++) o[x * 3 + k] = (a[k] + (b[k] - a[k]) * fx) * (1 - fy) + (c[k] + (d[k] - c[k]) * fx) * fy; }
 }
 
+// applyLut clamps its input to 1. Glow can lift a pixel past that: continue each overshooting channel along the slope of the last LUT cell.
+inline void applyLutExt(const float *lut, int N, const float in[3], float out[3], float slope) {
+    applyLut(lut, N, in, out);
+    if (!(in[0] > 1.f || in[1] > 1.f || in[2] > 1.f)) return;
+    float h = 1.f / (N - 1), c[3] = {std::min(in[0], 1.f), std::min(in[1], 1.f), std::min(in[2], 1.f)}, add[3] = {0, 0, 0};
+    for (int k = 0; k < 3; k++) {
+        if (!(in[k] > 1.f)) continue;
+        float a[3] = {c[0], c[1], c[2]}, ob[3];
+        a[k] = 1.f - h;
+        applyLut(lut, N, a, ob);
+        for (int j = 0; j < 3; j++) add[j] += (out[j] - ob[j]) / h * (in[k] - 1.f) * slope;
+    }
+    for (int j = 0; j < 3; j++) out[j] += add[j];
+}
+
 struct Timing { double glowMs = 0, passMs = 0; };
 
 // One frame: src RGBA float rows (stride in floats, bottom row first), dst the same. lut may be null (identity).
@@ -242,7 +353,11 @@ inline void renderFx(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t 
     Axis axH(glow && fx.hal > 0 ? w : 1, std::max(1, g.H.w)), axB(glow && fx.bloom > 0 ? w : 1, std::max(1, g.B.w));
     const float *sdt = sqrtDensityTable().data(), ninv[3] = {1 / std::sqrt(1 + 1 / (gPx[0] * gPx[0])), 1 / std::sqrt(1 + 1 / (gPx[1] * gPx[1])), 1 / std::sqrt(1 + 1 / (gPx[2] * gPx[2]))};
     parallelRows(0, h, [&](int y0, int y1) {
-        std::vector<float> nzv(fx.grain > 0 ? (size_t)4 * w : 0), hrow(glow && fx.hal > 0 ? (size_t)w * 3 : 0), brow(glow && fx.bloom > 0 ? (size_t)w * 3 : 0);
+        std::vector<float> vgv(fx.vig > 0 ? (size_t)w : 0), nzv(fx.grain > 0 ? (size_t)4 * w : 0), hrow(glow && fx.hal > 0 ? (size_t)w * 3 : 0), brow(glow && fx.bloom > 0 ? (size_t)w * 3 : 0);
+        auto mixGlow = [&](float *l, int x) { // energy-preserving: flat areas stay the same
+            if (fx.hal > 0) { const float *a = &hrow[x * 3]; for (int c = 0; c < 3; c++) l[c] = (l[c] + halS[c] * a[c]) / (1 + halS[c]); }
+            if (fx.bloom > 0) { const float *bl = &brow[x * 3]; for (int c = 0; c < 3; c++) l[c] += (bl[c] - l[c]) * fx.bloom * .15f; }
+        };
         float *nz[4] = {nzv.data(), nzv.data() + w, nzv.data() + 2 * (size_t)w, nzv.data() + 3 * (size_t)w};
         for (int y = y0; y < y1; y++) {
             const float *s = src + y * sStride; float *d = dst + y * dStride;
@@ -250,6 +365,11 @@ inline void renderFx(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t 
                 float v = (y + .5f) / h;
                 if (fx.hal > 0) { float t = v * g.H.h - .5f, fl = std::floor(t); upRow(g.H, axH, std::min(std::max((int)fl, 0), g.H.h - 1), std::min(std::max((int)fl + 1, 0), g.H.h - 1), t - fl, w, hrow.data()); }
                 if (fx.bloom > 0) { float t = v * g.B.h - .5f, fl = std::floor(t); upRow(g.B, axB, std::min(std::max((int)fl, 0), g.B.h - 1), std::min(std::max((int)fl + 1, 0), g.B.h - 1), t - fl, w, brow.data()); }
+            }
+            if (fx.vig > 0) { // vignette gain of this row: mix(1, smoothstep(1.1, .25, distance from centre), vig), aspect-correct
+                float qy = (y + .5f) / h - .5f, asp = (float)w / h;
+                for (int x = 0; x < w; x++) { float qx = ((x + .5f) / w - .5f) * asp;
+                    vgv[x] = 1 + (smooth(1.1f, .25f, std::sqrt(qx * qx + qy * qy)) - 1) * fx.vig; }
             }
             if (fx.grain > 0) { // the four noise fields of this row, one simple loop each so the compiler can vectorise them
                 float py = y + .5f;
@@ -262,18 +382,16 @@ inline void renderFx(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t 
                 float in[3] = {s[0], s[1], s[2]}, o[3];
                 if (glow) {
                     float l[3];
-                    for (int c = 0; c < 3; c++) l[c] = toLin(fx.input, in[c]) * k;
-                    if (fx.hal > 0) {
-                        const float *a = &hrow[x * 3];
-                        for (int c = 0; c < 3; c++) l[c] = (l[c] + halS[c] * a[c]) / (1 + halS[c]);
-                    }
-                    if (fx.bloom > 0) {
-                        const float *bl = &brow[x * 3];
-                        for (int c = 0; c < 3; c++) l[c] += (bl[c] - l[c]) * fx.bloom * .15f;
-                    }
-                    for (int c = 0; c < 3; c++) in[c] = fromLin(fx.input, l[c] / k);
+                    toLin3(fx, in, l);
+                    for (int c = 0; c < 3; c++) l[c] *= k;
+                    mixGlow(l, x);
+                    for (int c = 0; c < 3; c++) l[c] /= k;
+                    float back[3];
+                    fromLin3(fx, l, back);
+                    in[0] = back[0]; in[1] = back[1]; in[2] = back[2];
                 }
-                if (lut) applyLut(lut, N, in, o); else { o[0] = in[0]; o[1] = in[1]; o[2] = in[2]; }
+                if (lut) applyLutExt(lut, N, in, o, fx.extSlope); else { o[0] = in[0]; o[1] = in[1]; o[2] = in[2]; }
+                if (fx.vig > 0) for (int c = 0; c < 3; c++) o[c] *= vgv[x];
                 if (fx.grain > 0) { // grain in negative density, on a lattice in um of the film format
                     float cl[3], nn[3] = {nz[0][x], nz[1][x], nz[2][x]}, sh = nz[3][x];
                     for (int c = 0; c < 3; c++) { nn[c] = (.7f * nn[c] + .3f * sh) * ninv[c]; cl[c] = std::min(std::max(o[c], 0.f), 1.f); }
