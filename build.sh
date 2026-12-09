@@ -6,7 +6,10 @@ cd "$(dirname "$0")"
 APP=Grainhouse.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -o "$APP/Contents/MacOS/Grainhouse" app/main.swift -framework AppKit -framework WebKit
+# Universal: Apple Silicon (M1-M5) and Intel Macs, macOS 13+ (older targets need swiftCompatibility56, missing for x86_64)
+T=$(mktemp -d)
+for A in arm64 x86_64; do swiftc -O -target $A-apple-macos13 -o "$T/gh-$A" app/main.swift -framework AppKit -framework WebKit; done
+lipo -create "$T/gh-arm64" "$T/gh-x86_64" -output "$APP/Contents/MacOS/Grainhouse"; rm -rf "$T"
 cp index.html "$APP/Contents/Resources/index.html"
 cp -R luts "$APP/Contents/Resources/luts" # LUT library, see luts/CREDITS.md
 if [[ ! -f app/AppIcon.icns ]]; then # draw the icon once
@@ -45,7 +48,7 @@ echo "built $APP"
 # OFX node for Resolve (OpenFX SDK in ofx/openfx, BSD-3). Universal so it loads in any Resolve build.
 OFX=Grainhouse.ofx.bundle
 rm -rf "$OFX"; mkdir -p "$OFX/Contents/MacOS"
-CXX=(clang++ -std=c++17 -O3 -fno-math-errno -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -Iofx -Iofx/openfx/include -Iofx/openfx/Support/include)
+CXX=(clang++ -std=c++17 -O3 -fno-math-errno -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 -Iofx -Iofx/openfx/include -Iofx/openfx/Support/include)
 "${CXX[@]}" -fvisibility=hidden -bundle ofx/grainhouse_ofx.cpp ofx/openfx/Support/Library/*.cpp -lz -o "$OFX/Contents/MacOS/Grainhouse.ofx"
 cat > "$OFX/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
