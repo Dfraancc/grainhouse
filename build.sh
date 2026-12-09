@@ -41,7 +41,7 @@ echo "built $APP"
 # OFX node for Resolve (OpenFX SDK in ofx/openfx, BSD-3). Universal so it loads in any Resolve build.
 OFX=Grainhouse.ofx.bundle
 rm -rf "$OFX"; mkdir -p "$OFX/Contents/MacOS"
-CXX=(clang++ -std=c++17 -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -Iofx -Iofx/openfx/include -Iofx/openfx/Support/include)
+CXX=(clang++ -std=c++17 -O3 -fno-math-errno -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -Iofx -Iofx/openfx/include -Iofx/openfx/Support/include)
 "${CXX[@]}" -fvisibility=hidden -bundle ofx/grainhouse_ofx.cpp ofx/openfx/Support/Library/*.cpp -lz -o "$OFX/Contents/MacOS/Grainhouse.ofx"
 cat > "$OFX/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

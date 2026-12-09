@@ -1,4 +1,5 @@
-// Grainhouse node for DaVinci Resolve (OpenFX). Applies the grade made in Grainhouse.app as a 65^3 LUT.
+// Grainhouse node for DaVinci Resolve (OpenFX). Applies the grade made in Grainhouse.app as a 65^3 LUT, plus the
+// film effects (grain, halation, bloom) with the parameters stored in the grade (ghcore.h / gheffects.h).
 //
 // "Open full editor" saves the node's input frame, opens Grainhouse.app on it and waits. When the user presses
 // Apply there, the app writes the baked LUT and the grade, and the node stores both in hidden string params,
@@ -19,6 +20,7 @@
 
 #include "ofxsImageEffect.h"
 #include "ghcore.h"
+#include "gheffects.h"
 
 extern char **environ;
 namespace fs = std::filesystem;
@@ -58,7 +60,8 @@ static Frame grab(OFX::Image &img) {
 class GrainhousePlugin : public OFX::ImageEffect {
     OFX::Clip *src_, *dst_;
     OFX::StringParam *lutP_, *gradeP_;
-    OFX::DoubleParam *amount_;
+    OFX::DoubleParam *amount_, *grain_;
+    OFX::BooleanParam *fx_, *grainOv_;
     std::mutex m_;
     std::string lutText_;             // the param text that lut_ was decoded from
     std::shared_ptr<const Lut> lut_;  // null: no grade yet, pass through
@@ -72,6 +75,9 @@ public:
         lutP_ = fetchStringParam("lut");
         gradeP_ = fetchStringParam("grade");
         amount_ = fetchDoubleParam("amount");
+        fx_ = fetchBooleanParam("fx");
+        grainOv_ = fetchBooleanParam("grainOv");
+        grain_ = fetchDoubleParam("grain");
     }
 
     std::shared_ptr<const Lut> currentLut() {
@@ -96,23 +102,24 @@ public:
         auto lut = currentLut();
         float amt = (float)amount_->getValueAtTime(args.time);
         OfxRectI w = args.renderWindow;
-        auto rows = [&](int y0, int y1) {
-            for (int y = y0; y < y1; y++) {
-                float *d = (float *)dst->getPixelAddress(w.x1, y);
-                for (int x = w.x1; d && x < w.x2; x++, d += 4) {
-                    const float *s = (const float *)src->getPixelAddress(x, y);
-                    if (!s) { d[0] = d[1] = d[2] = d[3] = 0; continue; }
-                    float o[3] = {s[0], s[1], s[2]};
-                    if (lut) gh::applyLut(lut->data.data(), lut->N, s, o);
-                    for (int k = 0; k < 3; k++) d[k] = s[k] + (o[k] - s[k]) * amt;
-                    d[3] = s[3];
-                }
-            }
-        };
-        int n = std::max(1u, std::thread::hardware_concurrency()), H = w.y2 - w.y1;
-        std::vector<std::thread> pool;
-        for (int i = 0; i < n; i++) pool.emplace_back(rows, w.y1 + H * i / n, w.y1 + H * (i + 1) / n);
-        for (auto &t : pool) t.join();
+        int W = w.x2 - w.x1, H = w.y2 - w.y1;
+        if (W <= 0 || H <= 0) return;
+        const float *s0 = (const float *)src->getPixelAddress(w.x1, w.y1);
+        float *d0 = (float *)dst->getPixelAddress(w.x1, w.y1);
+        if (!s0 || !d0) OFX::throwSuiteStatusException(kOfxStatFailed);
+        if (!lut) { // no grade yet: pass through
+            for (int y = 0; y < H; y++) std::memcpy((float *)dst->getPixelAddress(w.x1, w.y1 + y), (const float *)src->getPixelAddress(w.x1, w.y1 + y), (size_t)W * 16);
+            return;
+        }
+        gh::Fx fx;
+        if (fx_->getValueAtTime(args.time)) {
+            std::string grade; gradeP_->getValue(grade);
+            fx = gh::parseFx(grade);
+            if (grainOv_->getValueAtTime(args.time)) fx.grain = (float)grain_->getValueAtTime(args.time);
+        }
+        // Rows may be padded or flipped by the host: the stride is the real distance between two rows.
+        auto stride = [&](OFX::Image &im, const float *p0) { return H > 1 ? (const float *)im.getPixelAddress(w.x1, w.y1 + 1) - p0 : (ptrdiff_t)W * 4; };
+        gh::renderFx(s0, stride(*src, s0), d0, stride(*dst, d0), W, H, lut->data.data(), lut->N, fx, amt, (float)args.time);
     }
 
     void changedParam(const OFX::InstanceChangedArgs &args, const std::string &name) override {
@@ -242,6 +249,22 @@ void GrainhouseFactory::describeInContext(OFX::ImageEffectDescriptor &desc, OFX:
     amount->setRange(0, 1);
     amount->setDisplayRange(0, 1);
     page->addChild(*amount);
+    OFX::BooleanParamDescriptor *fx = desc.defineBooleanParam("fx");
+    fx->setLabels("Film effects", "Film effects", "Film effects");
+    fx->setHint("Grain, halation and bloom from the grade. Turn off for fast playback.");
+    fx->setDefault(true);
+    page->addChild(*fx);
+    OFX::BooleanParamDescriptor *gov = desc.defineBooleanParam("grainOv");
+    gov->setLabels("Override grain", "Override grain", "Override grain");
+    gov->setHint("Use the Grain amount below instead of the amount in the grade.");
+    gov->setDefault(false);
+    page->addChild(*gov);
+    OFX::DoubleParamDescriptor *grain = desc.defineDoubleParam("grain");
+    grain->setLabels("Grain amount", "Grain amount", "Grain amount");
+    grain->setDefault(0.5);
+    grain->setRange(0, 1);
+    grain->setDisplayRange(0, 1);
+    page->addChild(*grain);
     for (const char *n : {"lut", "grade"}) {
         OFX::StringParamDescriptor *p = desc.defineStringParam(n);
         p->setLabels(n, n, n);
