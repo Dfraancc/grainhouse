@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grainhouse: colour grading node for DaVinci Resolve</title>
+<meta name="description" content="Grainhouse is an OpenFX colour grading node for DaVinci Resolve: skin, exposure and film emulation. Free to use. macOS (Apple Silicon and Intel) and Windows.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0d0f">
+<meta property="og:title" content="Grainhouse">
+<meta property="og:description" content="Colour grading node for DaVinci Resolve: skin, exposure, film emulation">
+<meta property="og:image" content="https://dfraancc.github.io/grainhouse/assets/pro.jpg">
+<link rel="icon" href="assets/favicon.png">
+<style>
+:root{
+  --bg:#0d0d0f;--bg1:#121214;--bg2:#18181b;--line:rgba(237,237,237,.09);--line2:rgba(237,237,237,.16);
+  --t1:#ececec;--t2:#a6a6ab;--t3:#8c8c92;--acc:#e0a446;--ok:#7fd49a;--err:#ff8f86;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--t1);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;text-size-adjust:100%}
+body{margin:0}
+a{color:inherit;text-decoration-color:var(--line2);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+img{max-width:100%;display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--t1);color:#111;padding:8px 12px;border-radius:6px;z-index:10}
+.skip:focus{left:8px}
+
+/* top bar */
+.bar{border-bottom:1px solid var(--line);background:rgba(13,13,15,.92);position:sticky;top:0;z-index:5;backdrop-filter:blur(8px)}
+.bar .wrap{display:flex;align-items:center;gap:24px;height:56px}
+.brand{display:flex;align-items:center;gap:10px;font:600 15px var(--mono);text-decoration:none}
+.brand img{width:24px;height:24px;border-radius:6px}
+.bar nav{display:flex;gap:4px;margin-left:auto;font:13px var(--mono)}
+.bar nav a{white-space:nowrap;padding:8px 10px;border-radius:6px;color:var(--t2);text-decoration:none;transition:color .15s var(--ease),background-color .15s var(--ease)}
+.bar nav a:hover{color:var(--t1);background:var(--bg2)}
+
+/* hero */
+.hero{position:relative;padding:72px 0 40px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:32px 32px;-webkit-mask-image:linear-gradient(#000 20%,transparent 85%);mask-image:linear-gradient(#000 20%,transparent 85%);pointer-events:none}
+.hero .wrap{position:relative}
+.hero .id{display:flex;align-items:center;gap:20px}
+.hero .id img{width:96px;height:96px;border-radius:22px;flex:none}
+h1{margin:0;font:600 clamp(36px,6vw,56px)/1.05 var(--mono);letter-spacing:-.02em}
+.tag{margin:8px 0 0;font:13px var(--mono);color:var(--t3)}
+.lede{max-width:40ch;margin:32px 0 0;font-size:clamp(20px,2.6vw,26px);line-height:1.35;color:var(--t1);text-wrap:balance}
+.dl{display:flex;flex-wrap:wrap;gap:12px;margin:32px 0 0}
+.btn{display:flex;flex-direction:column;gap:2px;min-width:240px;padding:12px 20px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);color:var(--t1);text-decoration:none;transition:background-color .15s var(--ease),transform .15s var(--ease)}
+.btn:hover{background:#202024}.btn:active{transform:scale(.98)}
+.btn.main{background:var(--t1);color:#141416;border-color:transparent}.btn.main:hover{background:#fff}
+.btn b{font:600 15px var(--sans)}.btn small{font:12px var(--mono);color:inherit;opacity:.72}
+.rel{margin:16px 0 0;font:13px var(--mono);color:var(--t3)}
+.rel a{color:var(--t2)}
+.rule{height:2px;margin:48px 0 0;background:linear-gradient(90deg,#f0865a,#f2c36b,#9fc7d9,#e08fc2);opacity:.9;border-radius:2px}
+
+/* status strip */
+.strip{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;margin:24px 0 0;background:var(--bg1);font-family:var(--mono);font-variant-numeric:tabular-nums}
+.strip>div{padding:14px 16px;border-left:1px solid var(--line);min-width:0}
+.strip>div:first-child{border-left:0}
+.strip dt{font-size:12px;color:var(--t3)}
+.strip dd{margin:2px 0 0;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--t3);margin-right:8px;vertical-align:1px}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}.dot.run{background:var(--acc)}
+
+/* sections */
+section{padding:72px 0 0}
+h2{margin:0 0 8px;font:600 22px/1.2 var(--mono);letter-spacing:-.01em}
+h2{overflow-wrap:anywhere}
+h2 .c{color:var(--t3);font-weight:400}
+.sub{margin:0 0 32px;color:var(--t2);max-width:62ch;text-wrap:pretty}
+.shot{margin:40px 0 0;border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:#0b0b0c}
+.shot img{width:100%;height:auto}
+figcaption{padding:12px 16px;border-top:1px solid var(--line);font:12px/1.5 var(--mono);color:var(--t3)}
+figure{margin:0}
+
+/* terminals */
+.term{border:1px solid var(--line2);border-radius:10px;background:var(--bg1);overflow:hidden;min-width:0}
+.term>header{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);font:12px var(--mono);color:var(--t3);background:var(--bg2)}
+.term>header span:last-child{white-space:nowrap}
+.term .body{padding:14px 16px;font:13px/1.7 var(--mono);overflow-x:auto;font-variant-numeric:tabular-nums}
+.prompt{color:var(--t2);margin:0 0 6px;white-space:nowrap}.prompt::before{content:"$ ";color:var(--acc)}
+.row{display:grid;grid-template-columns:7ch minmax(0,1fr) auto;gap:0 16px;align-items:baseline}
+.row .h{color:var(--acc)}.row .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .t{color:var(--t3);white-space:nowrap}
+a.row{text-decoration:none}a.row:hover .m{text-decoration:underline;text-decoration-color:var(--acc)}
+.note{color:var(--t3)}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px}
+.stack{display:grid;gap:24px;align-content:start}
+.lbl{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid var(--line2);border-radius:4px;font-size:11px;line-height:18px;color:var(--t2);white-space:nowrap}
+.lbl i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;background:var(--c,#888)}
+.iss{display:block;padding:6px 0;border-top:1px solid var(--line);text-decoration:none}
+.iss:first-of-type{border-top:0}
+.iss .n{color:var(--acc)}.iss .tt{color:var(--t1)}
+details.rl{border-top:1px solid var(--line);padding:8px 0}
+details.rl:first-of-type{border-top:0}
+details.rl summary{cursor:pointer;display:grid;grid-template-columns:10ch minmax(0,1fr) auto;gap:16px;list-style:none}
+details.rl summary::-webkit-details-marker{display:none}
+details.rl summary .v{color:var(--acc)}
+details.rl pre{margin:8px 0 4px;white-space:pre-wrap;word-break:break-word;color:var(--t2);font:inherit}
+
+/* how it works */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0;padding:0;list-style:none;counter-reset:s}
+.flow li{border:1px solid var(--line);border-radius:10px;padding:20px;background:var(--bg1);counter-increment:s}
+.flow li::before{content:"0" counter(s);display:block;margin-bottom:12px;font:12px var(--mono);color:var(--acc)}
+.flow b{display:block;margin-bottom:6px;font:600 15px var(--mono)}
+.flow p{margin:0;color:var(--t2);font-size:15px;text-wrap:pretty}
+pre.ascii{margin:16px 0 0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg1);font:13px/1.7 var(--mono);color:var(--t2);overflow-x:auto}
+pre.ascii b{color:var(--t1);font-weight:500}.ascii .a{color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.split{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:40px;align-items:center}
+.scope{aspect-ratio:1;border:1px solid var(--line2);border-radius:10px;background:url(assets/pro.jpg) 46.9% 98.6%/516% no-repeat #000}
+.facts{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.facts li{padding-left:20px;position:relative;color:var(--t2);text-wrap:pretty}
+.facts li::before{content:">";position:absolute;left:0;color:var(--acc);font-family:var(--mono)}
+.facts b{color:var(--t1);font-weight:500}
+.sub code,.flow code{font:.88em var(--mono);color:var(--t1);background:var(--bg2);padding:1px 6px;border-radius:4px}
+.plat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.plat div{border:1px solid var(--line);border-radius:10px;padding:16px 20px;background:var(--bg1)}
+.plat b{display:block;font:600 14px var(--mono);margin-bottom:4px}.plat span{color:var(--t2);font-size:14px}
+
+footer{margin-top:96px;padding:32px 0 48px;border-top:1px solid var(--line);font:13px/1.8 var(--mono);color:var(--t3)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between}
+footer p{margin:0}
+
+@media (max-width:860px){
+  .cols,.split,.two{grid-template-columns:1fr}
+  .flow,.plat{grid-template-columns:1fr}
+  .strip{grid-template-columns:1fr 1fr}.strip>div:nth-child(3){border-left:0}.strip>div:nth-child(n+3){border-top:1px solid var(--line)}
+  .hero{padding-top:48px}.bar nav a:nth-child(n+2):nth-child(-n+3){display:none}.bar .wrap{gap:12px}
+  .btn{min-width:0;flex:1 1 100%}
+  .split{gap:24px}.scope{max-width:320px}
+}
+@media (max-width:520px){.wrap{padding:0 16px}.hero .id img{width:72px;height:72px;border-radius:16px}.row{grid-template-columns:7ch minmax(0,1fr)}.row .t{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="bar"><div class="wrap">
+  <a class="brand" href="#top"><img src="assets/icon-256.png" alt="" width="24" height="24">grainhouse</a>
+  <nav aria-label="Sections"><a href="#activity">activity</a><a href="#how">how it works</a><a href="#numbers">numbers</a><a href="https://github.com/Dfraancc/grainhouse">github</a></nav>
+</div></div>
+
+<main id="main">
+<header class="hero" id="top"><div class="wrap">
+  <div class="id">
+    <img src="assets/icon-256.png" alt="Grainhouse icon: a glass cube" width="96" height="96">
+    <div><h1>Grainhouse</h1><p class="tag">OpenFX node + editor · free to use · closed source</p></div>
+  </div>
+  <p class="lede">Colour grading node for DaVinci Resolve — skin, exposure, film emulation</p>
+  <div class="dl">
+    <a class="btn main" id="dlMac" href="https://github.com/Dfraancc/grainhouse/releases/latest"><b>Download for macOS</b><small id="dlMacS">.pkg · macOS 13+ · Apple Silicon and Intel</small></a>
+    <a class="btn" id="dlWin" href="https://github.com/Dfraancc/grainhouse/releases/latest"><b>Download for Windows</b><small id="dlWinS">.exe · Windows x64</small></a>
+  </div>
+  <p class="rel" id="rel" aria-live="polite">latest release: <a href="https://github.com/Dfraancc/grainhouse/releases/latest">see GitHub releases</a></p>
+  <div class="rule" aria-hidden="true"></div>
+  <dl class="strip" id="strip" aria-label="Project status, live from GitHub">
+    <div><dt>last commit</dt><dd id="sLast">…</dd></div>
+    <div><dt>commits on main</dt><dd id="sCount">…</dd></div>
+    <div><dt>windows ci</dt><dd id="sCi">…</dd></div>
+    <div><dt>open issues</dt><dd id="sIss">…</dd></div>
+  </dl>
+  <figure class="shot">
+    <img src="assets/pro.jpg" alt="Grainhouse editor on a portrait: viewer, waveform, vectorscope with the skin line, histogram and the inspector" width="1600" height="1000" fetchpriority="high">
+    <figcaption>Pro mode after Auto balance + skin: face hue 118° turned to the 123° skin line. Scopes are always on.</figcaption>
+  </figure>
+</div></header>
+
+<section id="activity" aria-labelledby="h-act"><div class="wrap">
+  <h2 id="h-act">activity <span class="c">// live from github.com/Dfraancc/grainhouse</span></h2>
+  <p class="sub">Read straight from the public GitHub API when this page loads. Nothing here is typed by hand.</p>
+  <div class="cols">
+    <div class="term" aria-busy="true" id="tCommits">
+      <header><span>~/grainhouse</span><span id="tCommitsS">fetching</span></header>
+      <div class="body"><p class="prompt">git log --oneline -n 12 origin/main</p><div id="commits"><span class="note">loading commits…</span></div></div>
+    </div>
+    <div class="stack">
+      <div class="term" aria-busy="true" id="tCi">
+        <header><span>.github/workflows/windows.yml</span><span id="tCiS"></span></header>
+        <div class="body"><p class="prompt">gh run list --workflow windows --limit 1</p><div id="ci"><span class="note">loading…</span></div></div>
+      </div>
+      <div class="term" aria-busy="true" id="tIss">
+        <header><span>roadmap</span><span id="tIssS"></span></header>
+        <div class="body"><p class="prompt">gh issue list --state open</p><div id="issues"><span class="note">loading…</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="term" style="margin-top:24px" aria-busy="true" id="tRel">
+    <header><span>changelog</span><span id="tRelS"></span></header>
+    <div class="body"><p class="prompt">git tag --sort=-creatordate -n</p><div id="rels"><span class="note">loading releases…</span></div></div>
+  </div>
+</div></section>
+
+<section id="how" aria-labelledby="h-how"><div class="wrap">
+  <h2 id="h-how">how it works <span class="c">// node → editor → LUT back</span></h2>
+  <p class="sub">Grainhouse is a node in Resolve's Color page. The grading UI lives in a separate editor that the node opens on the current frame, so Resolve never waits on a web view it does not control.</p>
+  <ol class="flow">
+    <li><b>Add the node</b><p>Put <code>Grainhouse</code> (OpenFX) where the grade belongs and press <code>Open full editor</code>. The node saves its input frame and opens the editor on it.</p></li>
+    <li><b>Grade</b><p>Skin, exposure, colour, film look, effects. Press Apply: the editor returns a 65³ LUT and the grade, then closes.</p></li>
+    <li><b>Back in Resolve</b><p>The node stores both in the project and applies the LUT. Grain, halation, bloom and vignette render in the node itself, on log inputs too.</p></li>
+  </ol>
+<pre class="ascii" aria-label="Data exchange between the node and the editor"><b>node</b>   <span class="a">──</span> frame.bin (RGB, half float) + grade.json <span class="a">──▶</span>  <b>editor</b>
+<b>node</b>   <span class="a">◀──</span> result.lut (65³) + result.json           <span class="a">──</span>  <b>editor</b>
+a hung editor is detected by a heartbeat file and closed; the node stays unchanged</pre>
+
+  <div class="two" style="margin-top:56px">
+    <figure class="shot" style="margin:0"><img src="assets/simple-3-look.jpg" alt="Simple mode: skin and look steps with film look tiles" width="1440" height="900"><figcaption>Simple: plain-language steps and look tiles that show your own picture.</figcaption></figure>
+    <figure class="shot" style="margin:0"><img src="assets/simple-4-compare.jpg" alt="Before and after split on a portrait" width="1440" height="900"><figcaption>Compare: one button, draggable split. Pro mode keeps wheels, curves, qualifier and scopes.</figcaption></figure>
+  </div>
+
+  <div class="split" style="margin-top:72px">
+    <div class="scope" role="img" aria-label="Vectorscope with the skin line and a face trace sitting on it"></div>
+    <div>
+      <h2 style="font-size:18px">skin line <span class="c">// one metric everywhere</span></h2>
+      <ul class="facts">
+        <li><b>One skin metric.</b> Hue angle in Rec.709 Y'CbCr against the 123° skin line drives the probe, the readout, the overlay and the auto tools.</li>
+        <li><b>Auto balance + skin</b> on 78 test cases: median skin offset 9.9° → 3.2°, worst cool cast 33.9° → 21.4°. The cool-cast case is still open and tracked in issue #5.</li>
+        <li><b>Auto exposure</b> puts faces near 60 IRE and never leaves more than 2% of a frame clipped.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section id="numbers" aria-labelledby="h-num"><div class="wrap">
+  <h2 id="h-num">numbers <span class="c">// measured, not claimed</span></h2>
+  <p class="sub">The Resolve node renders its film effects on the CPU. Both numbers below come from the repo tests and the roadmap.</p>
+  <div class="cols">
+    <div class="term"><header><span>windows.yml</span><span>CI, inputs 0 and 2</span></header>
+<div class="body"><p class="prompt">test_core handoff, node vs app</p>
+<div class="row"><span class="h">ok</span><span class="m">film effects (grain, halation, bloom, vignette) on camera log: RMS &le; 6.8e-04</span></div>
+<p class="note" style="margin:8px 0 0">RMS on a 0 to 1 scale, effects node against editor on the same frame. Run by <code>./build.sh --test</code> on macOS and by CI on Windows.</p></div></div>
+    <div class="term"><header><span>ofx</span><span>speed, CPU</span></header>
+<div class="body"><p class="prompt">1 frame, all effects on</p>
+<div class="row"><span class="h">1080p</span><span class="m">grain + halation + bloom + vignette</span><span class="t">50 to 53 ms</span></div>
+<div class="row"><span class="h">UHD</span><span class="m">same</span><span class="t">about 150 ms</span></div>
+<p class="note" style="margin:8px 0 0">Metal for real-time UHD is on the roadmap (issue #10).</p></div></div>
+  </div>
+  <ul class="facts" style="margin-top:40px">
+    <li><b>Lossless path.</b> The frame goes to the editor as half-float RGB, the LUT comes back as 65³ uint16. There is no 8-bit step anywhere in the Resolve path. 16-bit PNG and TIFF stills open as half float.</li>
+    <li><b>Camera profiles.</b> 19 log and gamut profiles (Sony, ARRI, Canon, Panasonic, RED, Blackmagic, DJI, GoPro, HLG) plus Rec.709. The node decodes them for halation and bloom.</li>
+    <li><b>Film model.</b> Grain per layer in density, sized in µm on the negative; halation with three bounces; 12 print stocks fitted to datasheet gamma × 2383; 111 bundled LUTs (CC0 and MIT).</li>
+    <li><b>Tests.</b> 216 end-to-end checks in headless Chrome, a browser self-test, and a Windows CI that builds the node and the editor and runs the same hand-off test.</li>
+  </ul>
+  <div class="plat" style="margin-top:40px">
+    <div><b>macOS</b><span>13 or newer. Apple Silicon and Intel in one build. Node and editor are universal binaries.</span></div>
+    <div><b>Windows</b><span>x64. The installer puts the node in Common Files\OFX\Plugins and the editor in Program Files.</span></div>
+    <div><b>DaVinci Resolve</b><span>OpenFX node, Color page. Restart Resolve after installing.</span></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>Free to use, source closed. <a href="https://github.com/Dfraancc/grainhouse/blob/main/LICENSE">Licence</a></p>
+  <p>Made by Daniel Franc · <a href="https://github.com/Dfraancc/grainhouse">github.com/Dfraancc/grainhouse</a></p>
+  <p>The app sends an anonymous usage count once a day (random ID, version, OS). Turn it off in the menu.</p>
+</div></footer>
+
+<noscript><p class="wrap note" style="font:13px var(--mono)">Live activity needs JavaScript. See <a href="https://github.com/Dfraancc/grainhouse">GitHub</a>.</p></noscript>
+<script>
+const REPO = 'Dfraancc/grainhouse', API = 'https://api.github.com/repos/' + REPO, $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; };
+// Unauthenticated GitHub API, cached per tab for 5 minutes; a stale copy beats an error when the rate limit is hit.
+async function gh(path, ttl = 300){
+  const k = 'gh:' + path, raw = sessionStorage.getItem(k), c = raw && JSON.parse(raw);
+  if(c && Date.now() - c.t < ttl * 1000) return c;
+  try {
+    const r = await fetch(API + path, {headers: {Accept: 'application/vnd.github+json'}});
+    if(!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'rate limit' : 'HTTP ' + r.status);
+    const o = {t: Date.now(), d: await r.json(), link: r.headers.get('link')};
+    try { sessionStorage.setItem(k, JSON.stringify(o)); } catch {}
+    return o;
+  } catch(e){ if(c) return {...c, stale: true}; throw e; }
+}
+const rel = d => { const s = Math.max(0, (Date.now() - new Date(d)) / 1000);
+  if(s < 60) return 'just now'; if(s < 3600) return Math.round(s / 60) + ' min ago'; if(s < 86400) return Math.round(s / 3600) + ' h ago';
+  if(s < 86400 * 45) return Math.round(s / 86400) + ' d ago'; return new Date(d).toISOString().slice(0, 10); };
+const fail = (box, e) => { box.replaceChildren(el('span', 'note', `GitHub API unavailable (${e.message}). `)); const a = el('a', null, 'Open it on GitHub'); a.href = 'https://github.com/' + REPO; box.append(a, '.'); };
+const done = id => $(id).setAttribute('aria-busy', 'false');
+
+async function commits(){
+  const box = $('#commits');
+  try {
+    const [list, one] = await Promise.all([gh('/commits?per_page=12'), gh('/commits?per_page=1').catch(() => null)]);
+    box.replaceChildren();
+    for(const c of list.d){
+      const a = el('a', 'row'); a.href = c.html_url; a.title = c.commit.message.split('\n')[0];
+      a.append(el('span', 'h', c.sha.slice(0, 7)), el('span', 'm', c.commit.message.split('\n')[0]), el('span', 't', rel(c.commit.author.date)));
+      box.append(a);
+    }
+    $('#sLast').textContent = rel(list.d[0].commit.author.date);
+    const m = one && one.link && /[?&]page=(\d+)>; rel="last"/.exec(one.link);
+    $('#sCount').textContent = m ? m[1] : one ? one.d.length : '?';
+    $('#tCommitsS').textContent = list.stale ? 'cached' : 'live';
+  } catch(e){ fail(box, e); $('#sLast').textContent = $('#sCount').textContent = 'n/a'; $('#tCommitsS').textContent = 'offline'; }
+  done('#tCommits');
+}
+async function ci(){
+  const box = $('#ci');
+  try {
+    const r = (await gh('/actions/workflows/windows.yml/runs?per_page=1', 120)).d.workflow_runs[0];
+    box.replaceChildren();
+    if(!r){ box.append(el('span', 'note', 'no runs yet')); $('#sCi').textContent = 'no runs'; }
+    else {
+      const state = r.status !== 'completed' ? 'running' : r.conclusion === 'success' ? 'passing' : r.conclusion === 'cancelled' ? 'cancelled' : 'failing';
+      const cls = state === 'passing' ? 'ok' : state === 'running' ? 'run' : 'err';
+      const line = el('div'); line.append(el('span', 'dot ' + cls), state);
+      const a = el('a', null, 'view run'); a.href = r.html_url;
+      box.append(line, el('div', 'note', `${r.head_sha.slice(0, 7)} · ${rel(r.created_at)}`), a);
+      $('#sCi').replaceChildren(el('span', 'dot ' + cls), state);
+    }
+  } catch(e){ fail(box, e); $('#sCi').textContent = 'n/a'; }
+  done('#tCi');
+}
+async function issues(){
+  const box = $('#issues');
+  try {
+    const list = (await gh('/issues?state=open&per_page=30')).d.filter(i => !i.pull_request).sort((a, b) => a.number - b.number);
+    $('#sIss').textContent = list.length; $('#tIssS').textContent = list.length + ' open';
+    box.replaceChildren();
+    if(!list.length) box.append(el('span', 'note', 'no open issues'));
+    for(const i of list.slice(0, 8)){
+      const a = el('a', 'iss'); a.href = i.html_url;
+      a.append(el('span', 'n', '#' + i.number + ' '), el('span', 'tt', i.title));
+      for(const l of i.labels){ const s = el('span', 'lbl'), d = el('i'); d.style.setProperty('--c', '#' + (l.color || '888')); s.append(d, l.name); a.append(s); }
+      box.append(a);
+    }
+    if(list.length > 8){ const a = el('a', 'note', `+ ${list.length - 8} more`); a.href = `https://github.com/${REPO}/issues`; box.append(a); }
+  } catch(e){ fail(box, e); $('#sIss').textContent = 'n/a'; }
+  done('#tIss');
+}
+async function releases(){
+  const box = $('#rels');
+  try {
+    const list = (await gh('/releases?per_page=8')).d.filter(r => !r.draft);
+    box.replaceChildren(); $('#tRelS').textContent = list.length + ' releases';
+    const latest = list.find(r => !r.prerelease);
+    if(latest){
+      const asset = re => latest.assets.find(a => re.test(a.name)), mb = a => (a.size / 1e6).toFixed(0) + ' MB';
+      const pkg = asset(/\.pkg$/i), exe = asset(/\.exe$/i);
+      $('#dlMac').href = pkg ? pkg.browser_download_url : latest.html_url; if(pkg) $('#dlMacS').textContent = `${pkg.name} · ${mb(pkg)} · macOS 13+`;
+      $('#dlWin').href = exe ? exe.browser_download_url : latest.html_url; $('#dlWinS').textContent = exe ? `${exe.name} · ${mb(exe)} · x64` : 'installer is attached to the next release';
+      const r = $('#rel'); r.replaceChildren(`latest release ${latest.tag_name} · ${rel(latest.published_at)} · `); const a = el('a', null, 'all releases'); a.href = `https://github.com/${REPO}/releases`; r.append(a);
+    }
+    for(const r of list){
+      const d = el('details', 'rl'), s = el('summary');
+      s.append(el('span', 'v', r.tag_name), el('span', 'm', r.name && r.name !== r.tag_name ? r.name : ''), el('span', 'note', rel(r.published_at)));
+      d.append(s, el('pre', null, (r.body || 'No notes.').trim().split('\n').slice(0, 14).join('\n'))); box.append(d);
+    }
+  } catch(e){ fail(box, e); $('#rel').textContent = 'latest release: see GitHub releases'; }
+  done('#tRel');
+}
+commits(); ci(); issues(); releases();
+</script>
+</body>
+</html>
