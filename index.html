@@ -2159,7 +2159,7 @@ function fitTo(ref, withExp, meas = px => linMean(i => px[i], SW*SH), passes = 4
 function neutralMean(px){
   const c = [];
   for(let i=0; i<px.length; i+=4){ const r = Math.pow(clamp(px[i],0,1),2.4), g = Math.pow(clamp(px[i+1],0,1),2.4), b = Math.pow(clamp(px[i+2],0,1),2.4);
-    const mx = Math.max(r,g,b), y = .2126*r+.7152*g+.0722*b; if(y < .01 || mx > .95) continue; c.push([(mx-Math.min(r,g,b))/mx, r, g, b]); }
+    const mx = Math.max(r,g,b), y = .2126*r+.7152*g+.0722*b; if(y < .01 || mx > .95 || skinWeight(skinHue([px[i], px[i+1], px[i+2]])) > .05) continue; c.push([(mx-Math.min(r,g,b))/mx, r, g, b]); } // skin is not grey
   c.sort((a, b) => a[0]-b[0]); const n = Math.min(c.length, Math.max(20, Math.round(c.length*.04)));
   let r = 1e-6, g = 1e-6, b = 1e-6; for(let i=0; i<n; i++){ r += c[i][1]; g += c[i][2]; b += c[i][3]; }
   return [r/n, g/n, b/n, (.2126*r+.7152*g+.0722*b)/n];
@@ -2212,8 +2212,22 @@ function autoExposure(){
     let l = 0, n = 0;
     for(let i=0; i<px.length; i+=4){ const y = .2126*px[i]+.7152*px[i+1]+.0722*px[i+2]; l += Math.log(Math.pow(clamp(y,0,1),2.4) + 1e-4); n++; }
     S.exp = clamp(S.exp + Math.log2(AE_KEY/Math.exp(l/n)), -2, 2); }
+  // highlight guard: never leave more than 2% of pixels at white; step back 1/4 stop at a time
+  for(let k=0; k<8; k++){ const px = scopeNow(); let c = 0; for(let i=0; i<px.length; i+=4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) c++;
+    if(c <= .02*px.length/4) break; S.exp = clamp(S.exp - .25, -3, 3); }
 }
-function autoBase(){ autoExposure(); autoWB(); return autoSkin(); }
+// WB search around the grey solution: the temp/tint that puts skin on the line while greys stay neutral.
+function balanceToSkin(){
+  const wrap = a => ((a % 360) + 540) % 360 - 180, t0 = S.temp, i0 = S.tint, grey = px => { const m = neutralMean(px); return Math.abs(m[0]/m[1]-1) + Math.abs(m[2]/m[1]-1); };
+  let best = null;
+  for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
+    S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
+    const px = scopeNow(), s = skinStats(px); if(!s) continue;
+    const cost = wrap(s.hue-123)**2 + (1000*grey(px))**2;
+    if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
+  S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
+}
+function autoBase(){ autoExposure(); autoWB(); balanceToSkin(); return autoSkin(); }
 // The grade, including which LUT is loaded: a library file by path, a hand-loaded .cube by its text.
 function gradeObj(){
   const lut = !lutLoaded ? null : libActive ? {lib: libActive, name: $('#lutName').textContent} : {cube: userCubeText, name: $('#lutName').textContent};
@@ -2639,6 +2653,8 @@ async function encodeLut(N){
   return `GHL1 ${N} ${bytesToB64(new Uint8Array(z))}`;
 }
 async function applyToResolve(){
+  // end-to-end test: every effect on, in Super 8 so the grain lattice is visible at the 256 px test frame
+  if(location.search.includes('autoapply')) Object.assign(S, {input:0, exp:.3, hal:.6, bloom:.6, grain:.6, grainSize:1, fmt:2});
   const msg = {op:'apply', lut: await encodeLut(65), grade: JSON.stringify(gradeObj())};
   if(location.search.includes('autoapply')){ // end-to-end test: sample colours and what the live shader makes of them
     const K = 256, c = new Float32Array(K*4); let r = 3; const rand = () => (r = (r*16807) % 2147483647) / 2147483647;
@@ -2646,7 +2662,17 @@ async function applyToResolve(){
     const expected = [...shade(c, K, 1)];
     renderTo(scopeFB, SW, SH, srcTex, {}); // view: RGB near the top, then near the bottom, as the viewer shows them
     const view = [.75, .25].flatMap(v => [...readScope(SW>>1, Math.floor(v*SH), 1, 1)].slice(0, 3)); dirty = true;
-    msg.probe = JSON.stringify({colors: [...c], expected, view});
+    // what the app renders per effect, for the node to match: float, frame size, seed 7, bottom row first, 16-bit
+    const RW = srcDim[0], RH = srcDim[1], full = {hal:S.hal, bloom:S.bloom, grain:S.grain}, fxRef = {};
+    const rt = floatTex(RW, RH, null), rfb = target(rt);
+    for(const [n, o] of Object.entries({base:{hal:0, bloom:0, grain:0}, hal:{bloom:0, grain:0}, bloom:{hal:0, grain:0}, grain:{hal:0, bloom:0}, all:{}})){
+      Object.assign(S, full, o); renderTo(rfb, RW, RH, srcTex, {spatial:true, seed:7});
+      const f = new Float32Array(RW*RH*4), u = new Uint16Array(RW*RH*3); gl.readPixels(0, 0, RW, RH, gl.RGBA, gl.FLOAT, f);
+      for(let i=0; i<RW*RH; i++) for(let k=0; k<3; k++) u[i*3+k] = Math.round(clamp(f[i*4+k], 0, 1)*65535);
+      fxRef[n] = bytesToB64(new Uint8Array(u.buffer));
+    }
+    Object.assign(S, full); gl.deleteFramebuffer(rfb); gl.deleteTexture(rt); dirty = true;
+    msg.probe = JSON.stringify({colors: [...c], expected, view, fxSize: [RW, RH], fxSeed: [7], fxRef});
   }
   bridge.resolve.postMessage(msg);
 }
@@ -2658,7 +2684,7 @@ if(RESOLVE){
     await libReady;
     const g = await bridge.resolve.postMessage({op:'grade'});
     if(g) await applyGrade(JSON.parse(g));
-    Object.assign(S, {legal:0, grain:0, hal:0, vig:0}); // node input is data levels; spatial effects cannot ride in a LUT
+    Object.assign(S, {legal:0, vig:0}); // node input is data levels. Grain, halation and bloom stay: the node renders them (ofx/gheffects.h), not the LUT
     loadHalfFrame(b64ToBytes(await bridge.resolve.postMessage({op:'frame'})));
     past = []; future = []; lastSnap = null; syncAll(); commit(); dirty = true;
     status('Grading the Resolve node. Press Apply to Resolve when done');
