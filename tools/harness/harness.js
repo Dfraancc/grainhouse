@@ -83,4 +83,45 @@ export function score(rows){
   }
   return out;
 }
-window.GH = {run, score, VARIANTS};
+// Match on real pairs: the source takes the reference's skin level, skin hue and grey ratios (not just the frame mean).
+// Reference = its own Auto. Before = source Auto vs reference; after = source matched to reference.
+const wrapA = a => ((a % 360) + 540) % 360 - 180;
+const greyRG = px => { const m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; };
+const labOf = m => { const f = t => t > .008856 ? Math.cbrt(t) : 7.787*t + 16/116, [r, g, b] = m;
+  const X = (.4124*r + .3576*g + .1805*b)/.9505, Y = .2126*r + .7152*g + .0722*b, Z = (.0193*r + .1192*g + .9505*b)/1.089;
+  return [116*f(Y) - 16, 500*(f(X) - f(Y)), 200*(f(Y) - f(Z))]; };
+const dE = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+function stats(){ const px = scopeNow(), s = skinStats(px), m = neutralMean(px);
+  return {hue: s ? s.hue : null, ire: s ? s.ire : null, rg: greyRG(px), lab: labOf(m)}; }
+async function setupPortrait(prefix, vn){
+  const faces = await (await fetch('/tools/harness/faces.json')).json(), f = Object.keys(faces).find(k => k.includes(prefix));
+  const V = makeVariant(await loadImg('/tools/harness/img/' + f), VARIANTS[vn]);
+  Object.assign(S, DEF, {legal:0, input: VARIANTS[vn].log ? 1 : 0, tone: VARIANTS[vn].log ? 1 : 0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
+  setSource(V.c, V.W, V.H); }
+// Source to target: skin level, then white balance (skin hue + grey ratios), then skin rotation onto the target hue.
+function matchTo(T){
+  for(let it = 0; it < 4; it++){ const s = skinStats(scopeNow()); if(!s) break;
+    S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
+  const t0 = S.temp, i0 = S.tint; let best = null;
+  for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
+    S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
+    const px = scopeNow(), s = skinStats(px); if(!s) continue; const rg = greyRG(px);
+    const cost = wrapA(s.hue - T.hue)**2 + (1000*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
+    if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
+  S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
+  S.skinRot = 0; S.skinSat = 1; const s0 = skinStats(scopeNow()); if(!s0) return;
+  S.skinHue = s0.hue; for(let it = 0; it < 3; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + wrapA(T.hue - s.hue), -30, 30); }
+}
+const pairDiff = (a, b) => ({skinOff: a.hue == null || b.hue == null ? null : +wrapA(a.hue - b.hue).toFixed(1),
+  ireDiff: a.ire == null || b.ire == null ? null : +(a.ire - b.ire).toFixed(1), dE: +dE(a.lab, b.lab).toFixed(2),
+  dEchroma: +Math.hypot(a.lab[1]-b.lab[1], a.lab[2]-b.lab[2]).toFixed(2)});
+// Pre-rotation look (exposure + WB, skin not rotated): Auto always lands skin on 123, so it cannot show a pair difference.
+const preSkin = () => { autoExposure(); autoWB(); };
+export async function matchPairs(pairs){ const out = [];
+  for(const [src, ref] of pairs){
+    await setupPortrait(...ref); preSkin(); const T0 = stats();
+    await setupPortrait(...src); preSkin(); const before = stats();
+    matchTo({hue: T0.hue, ire: T0.ire, rg: T0.rg}); const after = stats();
+    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), after: pairDiff(after, T0)}); }
+  return out; }
+window.GH = {run, score, VARIANTS, matchPairs};
