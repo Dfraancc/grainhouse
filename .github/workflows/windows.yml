@@ -1,0 +1,78 @@
+# Windows build: app (WebView2 shell) + DaVinci Resolve OFX node, tests, and the installer.
+# On a tag v*, the installer is attached to the GitHub release that make_release.sh created.
+name: windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GH_SOFTWARE_GL: '1'   # no GPU on the runner: WebGL through SwiftShader
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        shell: bash
+        run: echo "GH_VERSION=$(tr -d ' \r\n' < VERSION)" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: WebView2 runtime
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (-not (Test-Path $key)) {
+            Invoke-WebRequest https://go.microsoft.com/fwlink/p/?LinkId=2124703 -OutFile "$env:RUNNER_TEMP\wv2.exe"
+            Start-Process "$env:RUNNER_TEMP\wv2.exe" -ArgumentList '/silent', '/install' -Wait
+          }
+      - name: Build app
+        run: dotnet publish app-win -c Release "-p:Version=$env:GH_VERSION" -o app-win/publish
+      - name: Build OFX node and core test
+        run: |
+          cmake -S ofx -B build-ofx -A x64
+          cmake --build build-ofx --config Release
+      - name: OFX node exports the entry points
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path build-ofx/Grainhouse.ofx.bundle/Contents/Win64/Grainhouse.ofx).Path
+          $h = [Runtime.InteropServices.NativeLibrary]::Load($dll)
+          foreach ($n in 'OfxGetPlugin', 'OfxGetNumberOfPlugins') { [void][Runtime.InteropServices.NativeLibrary]::GetExport($h, $n); "$n ok" }
+      - name: App self-test
+        shell: pwsh
+        run: |
+          $env:GH_SELFTEST_OUT = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          $p = Start-Process app-win/publish/Grainhouse.exe -ArgumentList '--selftest' -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'self-test timed out' }
+          if (Test-Path $env:GH_SELFTEST_OUT) { Get-Content $env:GH_SELFTEST_OUT }
+          if ($p.ExitCode -ne 0) { throw "self-test failed, exit $($p.ExitCode)" }
+      - name: Resolve hand-off and film effects (Rec.709 data, then S-Log3)
+        shell: pwsh
+        run: |
+          foreach ($n in 0, 2) {
+            $t = Join-Path $env:RUNNER_TEMP "handoff$n"; New-Item -ItemType Directory $t | Out-Null
+            build-ofx/Release/test_core.exe make $t $n; if ($LASTEXITCODE -ne 0) { throw 'test_core make failed' }
+            $p = Start-Process app-win/publish/Grainhouse.exe -ArgumentList '--resolve', "`"$t`"", '--autoapply' -PassThru
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'editor timed out' }
+            build-ofx/Release/test_core.exe check $t; if ($LASTEXITCODE -ne 0) { throw "test_core check failed (input $n)" }
+          }
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer-win\Grainhouse.iss
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grainhouse-Windows
+          path: dist/Grainhouse-*-Windows.exe
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/Grainhouse-*-Windows.exe --clobber
