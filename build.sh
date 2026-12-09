@@ -38,7 +38,7 @@ PLIST
 V=$(cat VERSION) # release version, see make_release.sh
 plutil -replace CFBundleShortVersionString -string "$V" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$V" "$APP/Contents/Info.plist"
-plutil -insert GHTelemetryURL -string "${GH_TELEMETRY_URL:-}" "$APP/Contents/Info.plist" # empty = usage count off; set when the Worker is deployed
+plutil -insert GHTelemetryURL -string "${GH_TELEMETRY_URL-https://grainhouse-usage.c881951.workers.dev}" "$APP/Contents/Info.plist" # usage-count Worker (server/); GH_TELEMETRY_URL= builds with it off
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "built $APP"
 
