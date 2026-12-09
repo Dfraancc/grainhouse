@@ -102,6 +102,7 @@ sealed class MainForm : Form
         telemetryUrl = asm.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "GHTelemetryURL")?.Value ?? "";
         Text = resolveDir != null ? "Grainhouse · DaVinci Resolve node" : "Grainhouse";
         BackColor = Color.FromArgb(19, 19, 20);
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); // the exe carries Grainhouse.ico
         var wa = Screen.PrimaryScreen!.WorkingArea;
         Size = new Size(Math.Min(1440, wa.Width), Math.Min(900, wa.Height));
         MinimumSize = new Size(Math.Min(1100, wa.Width), Math.Min(700, wa.Height));

@@ -16,6 +16,7 @@ OutputBaseFilename=Grainhouse-{#AppVer}-Windows
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayIcon={app}\Grainhouse.exe
+SetupIconFile=..\app-win\Grainhouse.ico
 WizardStyle=modern
 
 [Files]
