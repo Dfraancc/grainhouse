@@ -12,21 +12,82 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <thread>
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
-#include <thread>
 #include <unistd.h>
+#endif
 
 #include "ofxsImageEffect.h"
 #include "ghcore.h"
 #include "gheffects.h"
 
-extern char **environ;
 namespace fs = std::filesystem;
-
-static const char *kAppPath = "/Applications/Grainhouse.app", *kAppId = "local.grainhouse.app";
 static const int kMaxFrameWidth = 2048; // the editor preview needs no more; keeps the hand-off file small
+
+// ---- the editor process: macOS opens Grainhouse.app, Windows starts Grainhouse.exe; both run it with --resolve <dir> ----
+#ifdef _WIN32
+struct Proc { HANDLE h = nullptr; };
+static const char *kEditorMissing = "Grainhouse: cannot start Grainhouse.exe. Install Grainhouse for Windows first.";
+static fs::path envPath(const char *name) { const char *v = getenv(name); return v ? fs::path(v) : fs::path(); }
+static fs::path workRoot() { fs::path b = envPath("LOCALAPPDATA"); if (b.empty()) b = fs::temp_directory_path(); return b / "Grainhouse" / "resolve"; }
+static unsigned long selfPid() { return GetCurrentProcessId(); }
+static void sleepMs(int ms) { Sleep(ms); }
+static bool spawnEditor(const fs::path &dir, Proc &p) {
+    fs::path exe;
+    for (const char *base : {"ProgramW6432", "ProgramFiles"}) { fs::path c = envPath(base) / "Grainhouse" / "Grainhouse.exe"; if (!envPath(base).empty() && fs::exists(c)) { exe = c; break; } }
+    if (exe.empty()) { fs::path c = envPath("LOCALAPPDATA") / "Programs" / "Grainhouse" / "Grainhouse.exe"; if (fs::exists(c)) exe = c; }
+    if (exe.empty()) return false;
+    std::wstring cmd = L"\"" + exe.wstring() + L"\" --resolve \"" + dir.wstring() + L"\"";
+    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread); p.h = pi.hProcess; return true;
+}
+// true once the editor has exited; failed: it did not exit cleanly
+static bool pollExit(Proc &p, bool &failed) {
+    if (WaitForSingleObject(p.h, 0) != WAIT_OBJECT_0) return false;
+    DWORD code = 1; GetExitCodeProcess(p.h, &code); failed = code != 0; return true;
+}
+static void killEditor(Proc &p, long appPid) {
+    if (appPid > 4) if (HANDLE a = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)appPid)) { TerminateProcess(a, 1); CloseHandle(a); }
+    TerminateProcess(p.h, 1);
+}
+static void closeProc(Proc &p) { if (p.h) CloseHandle(p.h); p.h = nullptr; }
+#else
+extern char **environ;
+struct Proc { pid_t pid = 0; };
+static const char *kAppPath = "/Applications/Grainhouse.app", *kAppId = "local.grainhouse.app";
+static const char *kEditorMissing = "Grainhouse: cannot open Grainhouse.app. Install it in /Applications.";
+static fs::path workRoot() { const char *home = getenv("HOME"); return fs::path(home ? home : "/tmp") / "Library/Application Support/Grainhouse/resolve"; }
+static unsigned long selfPid() { return (unsigned long)getpid(); }
+static void sleepMs(int ms) { usleep(ms * 1000); }
+static bool spawnEditor(const fs::path &dir, Proc &p) {
+    // open -W waits until the editor quits; -n starts a fresh editor even if Grainhouse is already open.
+    std::vector<std::string> argv = {"/usr/bin/open", "-n", "-W"};
+    if (fs::exists(kAppPath)) argv.push_back(kAppPath); else { argv.push_back("-b"); argv.push_back(kAppId); }
+    for (const char *a : {"--args", "--resolve"}) argv.push_back(a);
+    argv.push_back(dir.string());
+    std::vector<char *> cargv;
+    for (auto &a : argv) cargv.push_back(a.data());
+    cargv.push_back(nullptr);
+    return posix_spawn(&p.pid, cargv[0], nullptr, nullptr, cargv.data(), environ) == 0;
+}
+static bool pollExit(Proc &p, bool &failed) {
+    int status = 0;
+    pid_t w = waitpid(p.pid, &status, WNOHANG);
+    if (w == p.pid) { failed = !WIFEXITED(status) || WEXITSTATUS(status) != 0; return true; }
+    // Resolve ignores SIGCHLD, so open may leave no status to read (ECHILD): then liveness is all we can check.
+    if (w < 0 && errno != EINTR && kill(p.pid, 0) != 0) return true;
+    return false;
+}
+static void killEditor(Proc &p, long appPid) { if (appPid > 1) kill((pid_t)appPid, SIGKILL); kill(p.pid, SIGTERM); }
+static void closeProc(Proc &) {}
+#endif
 
 struct Frame { int w = 0, h = 0; std::vector<uint16_t> rgb; }; // half floats, bottom row first like OFX
 
@@ -132,9 +193,7 @@ public:
         if (f.w == 0) { std::lock_guard<std::mutex> lock(m_); f = std::move(cache_); cache_ = Frame(); if (f.w == 0) wantFrame_ = true; }
         if (f.w == 0) { sendMessage(OFX::Message::eMessageError, "", "Grainhouse: no frame yet. Move the playhead one frame, then press Open full editor again."); return; }
 
-        const char *home = getenv("HOME");
-        fs::path dir = fs::path(home ? home : "/tmp") / "Library/Application Support/Grainhouse/resolve" /
-                       (std::to_string(getpid()) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        fs::path dir = workRoot() / (std::to_string(selfPid()) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         std::error_code ec;
         fs::create_directories(dir, ec);
         {
@@ -146,23 +205,13 @@ public:
             if (!out) { sendMessage(OFX::Message::eMessageError, "", "Grainhouse: cannot write " + dir.string()); return; }
         }
 
-        // open -W waits until the editor quits; -n starts a fresh editor even if Grainhouse is already open.
-        std::vector<std::string> argv = {"/usr/bin/open", "-n", "-W"};
-        if (fs::exists(kAppPath)) argv.push_back(kAppPath); else { argv.push_back("-b"); argv.push_back(kAppId); }
-        for (const char *a : {"--args", "--resolve"}) argv.push_back(a);
-        argv.push_back(dir.string());
-        std::vector<char *> cargv;
-        for (auto &a : argv) cargv.push_back(a.data());
-        cargv.push_back(nullptr);
-        pid_t pid;
-        if (posix_spawn(&pid, cargv[0], nullptr, nullptr, cargv.data(), environ) != 0) {
-            sendMessage(OFX::Message::eMessageError, "", "Grainhouse: cannot start /usr/bin/open.");
+        Proc pr;
+        if (!spawnEditor(dir, pr)) {
+            sendMessage(OFX::Message::eMessageError, "", kEditorMissing);
             fs::remove_all(dir, ec);
             return;
         }
         // Wait for the editor, but never on a hung one: it rewrites "alive" every 2 s while it answers (app/main.swift).
-        // Resolve ignores SIGCHLD, so open may leave no status to read: then liveness is all we can check.
-        int status = 0;
         bool exited = false, failed = false, hung = false;
         auto t0 = std::chrono::steady_clock::now();
         auto age = [&](const fs::path &p) { // seconds since p changed, or since launch if it does not exist yet
@@ -170,22 +219,20 @@ public:
             if (e) return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             return std::chrono::duration<double>(fs::file_time_type::clock::now() - t).count(); };
         while (!exited) {
-            pid_t w = waitpid(pid, &status, WNOHANG);
-            if (w == pid) { exited = true; failed = !WIFEXITED(status) || WEXITSTATUS(status) != 0; break; }
-            if (w < 0 && errno != EINTR && kill(pid, 0) != 0) { exited = true; break; } // ECHILD: gone, no status
+            if (pollExit(pr, failed)) { exited = true; break; }
             if (age(dir / "alive") > (fs::exists(dir / "alive") ? 20 : 60)) { hung = true; break; } // 60 s to start up
-            usleep(100000);
+            sleepMs(100);
         }
         if (hung) {
-            pid_t app = (pid_t)atoi(readFile(dir / "app.pid").c_str());
-            if (app > 1) kill(app, SIGKILL);
-            kill(pid, SIGTERM);
+            killEditor(pr, atol(readFile(dir / "app.pid").c_str()));
+            closeProc(pr);
             sendMessage(OFX::Message::eMessageError, "", "Grainhouse: the editor stopped responding and was closed. The node is unchanged.");
             fs::remove_all(dir, ec);
             return;
         }
+        closeProc(pr);
         if (failed && !fs::exists(dir / "result.lut")) {
-            sendMessage(OFX::Message::eMessageError, "", "Grainhouse: cannot open Grainhouse.app. Install it in /Applications.");
+            sendMessage(OFX::Message::eMessageError, "", kEditorMissing);
             fs::remove_all(dir, ec);
             return;
         }
