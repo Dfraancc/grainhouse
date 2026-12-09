@@ -172,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     }
     @objc func checkNow() { checkForUpdates(manual: true) }
     func checkForUpdates(manual: Bool) {
-        var req = URLRequest(url: URL(string: "https://api.github.com/repos/sqjoqw/grainhouse/releases/latest")!, timeoutInterval: 5)
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/Dfraancc/grainhouse/releases/latest")!, timeoutInterval: 5)
         req.setValue("Grainhouse/\(version)", forHTTPHeaderField: "User-Agent")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: req) { data, _, _ in
