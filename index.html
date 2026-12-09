@@ -2143,8 +2143,25 @@ async function matchTo(f){
   try { await img.decode(); } catch { return status('This image cannot be opened'); } finally { URL.revokeObjectURL(url); }
   const c = document.createElement('canvas'); c.width = 256; c.height = Math.max(1, Math.round(256*img.naturalHeight/img.naturalWidth));
   const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
+  const rp = Float32Array.from(d, v => v/255), rs = skinStats(rp, c.width, c.height), rgOf = px => { const m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; };
+  if(rs && skinStats(scopeNow())){ matchSkin({hue: rs.hue, ire: rs.ire, rg: rgOf(rp)}); syncAll(); dirty = true; commit(); return status('Matched on skin'); }
   fitTo(linMean(i => d[i]/255, c.width*c.height), true);
-  syncAll(); dirty = true; commit(); status('Exposure and balance matched to the reference. Fine-tune by eye');
+  syncAll(); dirty = true; commit(); status('Matched on greys');
+}
+// Skin match: exposure to the reference's skin level, white balance on skin hue + grey ratios, skin rotation to its hue.
+function matchSkin(T){
+  const wrap = a => ((a % 360) + 540) % 360 - 180, rgOf = px => { const m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; };
+  for(let it = 0; it < 4; it++){ const s = skinStats(scopeNow()); if(!s) break;
+    S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
+  const t0 = S.temp, i0 = S.tint; let best = null;
+  for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
+    S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
+    const px = scopeNow(), s = skinStats(px); if(!s) continue; const rg = rgOf(px);
+    const cost = wrap(s.hue - T.hue)**2 + (1000*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
+    if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
+  S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
+  S.skinRot = 0; S.skinSat = 1; const s0 = skinStats(scopeNow()); if(!s0) return;
+  S.skinHue = s0.hue; for(let it = 0; it < 3; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + wrap(T.hue - s.hue), -30, 30); }
 }
 // Exposure (optional), warmth and tint so the graded frame's linear means reach ref's ratios.
 function fitTo(ref, withExp, meas = px => linMean(i => px[i], SW*SH), passes = 4){

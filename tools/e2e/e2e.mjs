@@ -105,7 +105,7 @@ try {
       ['skin', async () => { await page.click('#awbBtn'); await slide(page, '#g-wb input[type=range]', .6); }],
       ['match', async () => { if(!src) return 'skip';
         await page.setInputFiles('#matchFile', imgs.find(f => f !== src) || src); await page.click('#matchBtn');
-        await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('matched'), null, {timeout: 10000}); }],
+        await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Matched on'), null, {timeout: 10000}); }],
       ['colour', async () => { await slide(page, '#g-film input[type=range]', .9); }],
       ['look', async () => { await page.selectOption('#look', '1'); const it = page.locator('#libList > *').first(); if(await it.count()) await it.click(); }],
       ['fx', async () => { for(const r of await page.locator('#g-fx input[type=range]').all()) await r.evaluate(el => { el.value = el.max; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }); }],
