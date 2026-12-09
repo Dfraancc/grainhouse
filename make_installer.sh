@@ -13,7 +13,7 @@ xattr -cr "$R/root" # no ._ AppleDouble files in the payload
 pkgbuild --analyze --root "$R/root" "$R/comp.plist" >/dev/null
 n=$(grep -c '<key>RootRelativeBundlePath</key>' "$R/comp.plist")
 for (( i = 0; i < n; i++ )); do plutil -replace $i.BundleIsRelocatable -bool NO "$R/comp.plist"; done
-pkgbuild --root "$R/root" --component-plist "$R/comp.plist" --identifier local.grainhouse.pkg --version 1.0 \
+pkgbuild --root "$R/root" --component-plist "$R/comp.plist" --identifier local.grainhouse.pkg --version "$(cat VERSION)" \
   --install-location / dist/Grainhouse-Installer.pkg
 rm -rf "$R"
 echo "dist/Grainhouse-Installer.pkg"

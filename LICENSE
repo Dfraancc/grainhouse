@@ -1,0 +1,24 @@
+Grainhouse licence
+
+Copyright (c) 2026 sqjoqw. All rights reserved.
+
+1. Use. You may download, install and use the Grainhouse app and its DaVinci Resolve node, free of charge,
+   for personal and commercial colour grading work. Grades, LUTs, stills and other output you make with it
+   are yours.
+
+2. Restrictions. The source code in this repository is published for reference only. Without written
+   permission from the copyright holder you may not copy, modify, merge, publish, distribute, sublicense
+   or sell the source code or the app, in whole or in part, or build derived products from it. Sharing
+   the official download link is allowed.
+
+3. Updates and usage count. The app checks GitHub Releases for new versions. Unless you turn it off in the
+   app menu ("Share anonymous usage count"), it sends a random install ID, the app version, macOS version
+   and CPU type once a day. No name, file, image or hardware serial is sent.
+
+4. No warranty. The software is provided "as is", without warranty of any kind. The copyright holder is not
+   liable for any claim, damages or other liability arising from its use.
+
+Third-party components keep their own licences, which this licence does not change:
+- OpenFX SDK (ofx/openfx): BSD 3-Clause, see the OpenFX file headers.
+- LUT library (luts/): CC0 1.0 and MIT, see luts/CREDITS.md, luts/index.json and luts/LICENSE-Film-Luts.txt.
+- Test photos (testdata/): CC0, see testdata/CREDITS.md.

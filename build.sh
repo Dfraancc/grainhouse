@@ -35,6 +35,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
+V=$(cat VERSION) # release version, see make_release.sh
+plutil -replace CFBundleShortVersionString -string "$V" "$APP/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$V" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "built $APP"
 
@@ -53,6 +56,7 @@ cat > "$OFX/Contents/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key><string>1.0</string>
 </dict></plist>
 PLIST
+plutil -replace CFBundleShortVersionString -string "$V" "$OFX/Contents/Info.plist"
 codesign --force --sign - "$OFX" >/dev/null 2>&1 || true
 nm -gU "$OFX/Contents/MacOS/Grainhouse.ofx" | grep -q _OfxGetPlugin || { echo "OFX entry point missing"; exit 1; }
 echo "built $OFX"
