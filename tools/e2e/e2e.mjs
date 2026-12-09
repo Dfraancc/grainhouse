@@ -392,6 +392,8 @@ try {
     await sp.click('#stockTiles .tile[data-stock="0"]'); await sp.waitForTimeout(300);
     check('Look tile applies a look', await sp.evaluate(() => S.look === 0 && S.lookAmt > 0));
     await sp.fill('#simple .row[data-k="lookAmt"] .num', '0.50'); await sp.press('#simple .row[data-k="lookAmt"] .num', 'Enter');
+    await sp.fill('#simple .row[data-k="grain"] .num', '0.40'); await sp.press('#simple .row[data-k="grain"] .num', 'Enter');
+    check('Film grain slider drives grain', await sp.evaluate(() => Math.abs(S.grain - .4) < 1e-6));
     check('Strength slider drives lookAmt', await sp.evaluate(() => Math.abs(S.lookAmt - .5) < 1e-6));
     await shot(sp, 'simple-3-look');
     await sp.click('#simCmp'); check('Compare button splits the picture', await sp.evaluate(() => S.cmp === 1 && document.querySelector('#view').classList.contains('split')));
@@ -412,6 +414,44 @@ try {
     check('mode persists across reload (Simple)', await sp.evaluate(() => document.body.classList.contains('simple')));
     noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
   }
+// 13. autoGrade (Simple mode): one call, a plain summary, the grade changes, one undo restores it.
+{ const p = await ctx.newPage(); watch(p); const e0 = errors.length;
+  await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof autoGrade === 'function', null, {timeout: 60000});
+  if(imgs[0]){ await p.setInputFiles('#file', imgs[0]); await p.waitForFunction(n => document.querySelector('#toast').textContent.includes(n), path.basename(imgs[0]), {timeout: 15000}).catch(() => {}); }
+  const g0 = await p.evaluate(() => JSON.stringify(gradeOf(S)));
+  const r = await p.evaluate(() => autoGrade());
+  check('autoGrade: plain summary', /^(Looks like|Not sure)/.test(r.summary) && /stops|unchanged/.test(r.summary), r.summary);
+  check('autoGrade: changes the grade', (await p.evaluate(() => JSON.stringify(gradeOf(S)))) !== g0);
+  await p.click('#undoBtn');
+  check('autoGrade: one undo restores the grade', (await p.evaluate(() => JSON.stringify(gradeOf(S)))) === g0);
+  noNewErrors('autoGrade', e0); }
+// 14. Lossless export: a 16-bit ramp pushed +2 stops exports as 16-bit PNG that decodes to far more than 256 levels
+//     and matches the float render to within 2/65535.
+{ const p = await ctx.newPage(); watch(p); const e0 = errors.length;
+  const W = 1024, H = 32, V = x => Math.round(x/(W-1)*8191), rowLen = W*6 + 1, raw = Buffer.alloc(rowLen*H); // filter 0 per row
+  for(let y = 0; y < H; y++) for(let x = 0; x < W; x++) for(let k = 0; k < 3; k++) raw.writeUInt16BE(V(x), y*rowLen + 1 + x*6 + k*2);
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8); b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(H, 4); ih[8] = 16; ih[9] = 2;
+  const src = path.join(TMP, 'ramp16.png');
+  fs.writeFileSync(src, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+  await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof gradeFloat === 'function', null, {timeout: 60000});
+  await p.setInputFiles('#file', src);
+  await p.waitForFunction(() => document.querySelector('#toast').textContent.includes('ramp16'), null, {timeout: 15000}).catch(() => {});
+  await p.evaluate(() => { S.exp = 2; syncAll(); dirty = true; commit(); });
+  const f = await p.evaluate(() => { const r = gradeFloat(); return {w: r.w, h: r.h, px: Array.from(r.px)}; });
+  const png = await download(p, 'png'), d = fs.readFileSync(png);
+  let pos = 8; const idat = []; while(pos < d.length){ const len = d.readUInt32BE(pos), type = d.toString('ascii', pos + 4, pos + 8); if(type === 'IDAT') idat.push(d.subarray(pos + 8, pos + 8 + len)); pos += 12 + len; }
+  const dec = zlib.inflateSync(Buffer.concat(idat)), w = d.readUInt32BE(16), h = d.readUInt32BE(20), stride = w*6;
+  check('16-bit PNG export: 16-bit RGB, same size as the render', d[24] === 16 && d[25] === 2 && w === f.w && h === f.h, `${w}x${h} depth ${d[24]} type ${d[25]}`);
+  const levels = new Set(); let maxErr = 0, filters = 0;
+  for(let y = 0; y < h; y++){ const o = y*(stride + 1); if(dec[o] !== 0) filters++;
+    for(let x = 0; x < w; x++) for(let k = 0; k < 3; k++){ const v = dec.readUInt16BE(o + 1 + x*6 + k*2);
+      if(k === 0) levels.add(v);
+      const fv = Math.min(1, Math.max(0, f.px[((h - 1 - y)*w + x)*4 + k]));
+      maxErr = Math.max(maxErr, Math.abs(v/65535 - fv)); } }
+  check('16-bit export keeps far more than 256 levels', levels.size > 256, `${levels.size} distinct levels`);
+  check('16-bit export matches the float render within 2/65535', filters === 0 && maxErr < 2/65535, `max error ${(maxErr*65535).toFixed(3)}/65535`);
+  noNewErrors('16-bit export', e0); await p.close(); }
 } catch(err){
   check('e2e run', false, err.message.split('\n')[0]);
 } finally {
