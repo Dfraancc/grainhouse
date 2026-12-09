@@ -9,7 +9,7 @@
 
 ![Grainhouse with the skin tools on a portrait](docs/screenshot.png)
 
-**[Download the installer](https://github.com/Dfraancc/grainhouse/releases/latest)**. Free to use, see [LICENSE](LICENSE). Made by Daniel Franc.
+**[Download the installer](https://github.com/Dfraancc/grainhouse/releases/latest)**. Website with live project activity: **[dfraancc.github.io/grainhouse](https://dfraancc.github.io/grainhouse/)**. Free to use, see [LICENSE](LICENSE). Made by Daniel Franc.
 
 
 A colour-grading app for macOS. It takes log or Rec.709 footage to a finished, film-style Rec.709 grade in 7 steps, and gives the grade back to DaVinci Resolve as a node.
