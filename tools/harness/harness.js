@@ -124,4 +124,20 @@ export async function matchPairs(pairs){ const out = [];
     matchTo({hue: T0.hue, ire: T0.ire, rg: T0.rg}); const after = stats();
     out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), after: pairDiff(after, T0)}); }
   return out; }
-window.GH = {run, score, VARIANTS, matchPairs};
+// autoGrade over the portrait set (no file name, so the log heuristic decides): profile, summary and output metrics.
+export async function runGrade(variants = Object.keys(VARIANTS)){
+  const faces = await (await fetch('/tools/harness/faces.json')).json(), rows = [];
+  for(const [f, boxes] of Object.entries(faces)){
+    const im = await loadImg('/tools/harness/img/' + f);
+    for(const vn of variants){
+      const V = makeVariant(im, VARIANTS[vn]);
+      Object.assign(S, DEF, {legal:0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
+      setSource(V.c, V.W, V.H);
+      const r = await autoGrade();
+      rows.push({img: f.slice(1, 14), v: vn, log: VARIANTS[vn].log === true, detected: r.log, profile: r.profile, summary: r.summary,
+        ...measure(boxes[0], V), exp: +S.exp.toFixed(2), skinRot: +S.skinRot.toFixed(1), contrast: S.contrast,
+        lv: Object.fromEntries(Object.entries(r.levels).map(([k, v]) => [k, +v.toFixed(3)]))}); }
+  }
+  return rows;
+}
+window.GH = {run, score, VARIANTS, matchPairs, runGrade};
