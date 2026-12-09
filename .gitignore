@@ -7,3 +7,7 @@ tools/harness/img/
 tools/e2e/node_modules/
 TEAM.md
 server/.admin_key
+app-win/bin/
+app-win/obj/
+app-win/publish/
+build-ofx/
