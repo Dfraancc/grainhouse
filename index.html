@@ -102,7 +102,7 @@ body.dragging #drop{display:flex}
 #empty[hidden],body.resolve #empty{display:none}
 #empty>div{width:400px;padding:32px;border:1px dashed var(--line2);border-radius:12px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 #empty h2{margin:0;font-size:16px;font-weight:500}#empty p{margin:0;color:var(--t2);font-size:12px}#empty .btns{justify-content:center;pointer-events:auto}
-#empty small{color:var(--t3);font-size:12px}
+#empty .ftypes{font-size:12px;color:var(--t3);text-wrap:pretty}#empty small{color:var(--t3);font-size:12px}
 body.empty:not(.resolve) :is(.srow,#curvesP .cwrap,#meterL){visibility:hidden}
 
 .panel{background:var(--bg);display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -218,6 +218,41 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 #qualP .qhead>span{flex:1}#qualP .qhead>label{flex:1;color:var(--t1)}
 #qwinOv{position:absolute;pointer-events:none;left:0;top:0;width:0;height:0}
 </style>
+<style>/* ---------- [beginner UI: simple / pro] owner: 22 ---------- */
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.seg button{height:24px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--t2);font:inherit;transition:background-color .15s var(--ease),color .15s var(--ease)}
+.seg button:hover{color:var(--t1)}.seg button.on{background:var(--raised);color:var(--t1)}
+#simple,#simCmp,#coach{display:none}
+body.simple{grid-template-rows:40px minmax(0,1fr)}
+body.simple :is(#tools,#modes,#meter,aside>.page,#curvesP,#stills,#qualP,.pro){display:none!important}
+body.simple:not(.sscopes) #strip{display:none}body.simple:not(.sscopes) main{grid-template-rows:minmax(0,1fr) 0}
+body.simple.sscopes #strip{display:flex!important}body.simple.sscopes main{grid-template-rows:minmax(0,1fr) var(--stripH,320px)}
+body.simple #simple{display:block;padding:16px 16px 24px}
+body.simple #exportBtn{height:32px;padding:0 16px}
+body.simple .menu button span{display:none}
+body.simple #simCmp{display:inline-flex;position:absolute;top:12px;right:12px;z-index:4;height:36px;padding:0 16px;font-size:13px;background:rgba(20,20,22,.88)}
+body.empty #simCmp{display:none!important}
+body.simple #simCmp.on{border-color:rgba(224,164,70,.55);color:var(--acc)}
+#autoBtn{width:100%;height:44px;justify-content:center;font-size:14px;border-radius:10px;gap:8px}
+#simple .shelp{margin:8px 0 0;color:var(--t3);font-size:12px;text-wrap:pretty}
+.sstep{margin-top:24px}
+.sstep>h3{display:flex;align-items:center;margin:0 0 4px;font-size:14px;font-weight:500}
+.sstep .row{margin-top:4px}
+.sstep .rh{margin:0 0 8px;color:var(--t3);font-size:12px;text-wrap:pretty}
+.sstep .field{margin-bottom:4px}.sstep .btns{margin:8px 0 4px}
+body.simple .row .num{color:var(--t3);font-size:11px}
+#s-tiles #stockTiles{margin:8px 0 8px!important}
+#sFoot{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+#sFoot .field{margin:0 0 8px}
+#sFoot button.linkish{background:none;border:0;padding:0;color:var(--t2);font:inherit;text-decoration:underline;text-underline-offset:3px}
+#sFoot button.linkish:hover{color:var(--t1)}
+#coach{position:fixed;z-index:25;width:260px;padding:16px;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#coach[open]{display:block}
+#coach b{display:block;margin-bottom:4px;font-size:14px;font-weight:500}
+#coach p{margin:0 0 12px;color:var(--t2);text-wrap:pretty}
+#coach .cb{display:flex;align-items:center;gap:8px}#coach .cn{margin-right:auto;color:var(--t3);font-size:11px}
+.coachT{outline:2px solid var(--acc);outline-offset:3px;border-radius:10px}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
@@ -251,6 +286,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     <label class="btn"><svg class="i"><use href="#i-open"/></svg>Open<input id="file" type="file" accept="image/*,video/*,.tif,.tiff,.cube,.json"></label>
     <button class="btn" id="chartBtn">Test chart</button>
   </div>
+  <div class="seg noRes" id="modeSw" role="group" aria-label="Interface"><button data-ui="simple" title="One Auto grade button and four plain steps">Simple</button><button data-ui="pro" title="Every control: curves, wheels, qualifier, scopes">Pro</button></div>
   <nav id="modes"><button data-mode="base"><svg class="i"><use href="#i-film"/></svg>Base correction</button><button data-mode="match"><svg class="i"><use href="#i-eye"/></svg>Shot matching</button><button data-mode="final"><svg class="i"><use href="#i-wheels"/></svg>Final grading</button></nav>
   <div class="spacer"></div>
   <div class="group">
@@ -262,17 +298,17 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
   <button class="btn primary onlyRes" id="applyRes">Apply to Resolve</button>
   <button class="btn primary noRes" id="exportBtn">Export<svg class="i"><use href="#i-down"/></svg></button>
   <div class="menu" id="menu" role="menu">
-    <button data-act="png">Still image (PNG)<span>full res</span></button>
-    <button data-act="batch">Batch: grade several stills<span>PNG</span></button>
-    <button data-act="lut65">LUT, 65 point<span>.cube</span></button>
-    <button data-act="lut33">LUT, 33 point<span>.cube</span></button>
-    <hr>
-    <button data-act="cdl">ASC-CDL, wheels and sat<span>.cdl</span></button><!-- [CDL, 44] -->
-    <button data-act="cc">ASC-CDL correction<span>.cc</span></button>
-    <button data-act="saveGrade">Save grade<span>.json</span></button>
-    <button data-act="loadGrade">Load grade<span>.json</span></button>
-    <hr>
-    <button data-act="test">Run self-test<span></span></button>
+    <button data-act="png"><em data-s="Save picture">Still image (PNG)</em><span>full res</span></button>
+    <button class="pro" data-act="batch">Batch: grade several stills<span>PNG</span></button>
+    <button data-act="lut65"><em data-s="LUT for DaVinci Resolve">LUT, 65 point</em><span>.cube</span></button>
+    <button class="pro" data-act="lut33">LUT, 33 point<span>.cube</span></button>
+    <hr class="pro">
+    <button class="pro" data-act="cdl">ASC-CDL, wheels and sat<span>.cdl</span></button><!-- [CDL, 44] -->
+    <button class="pro" data-act="cc">ASC-CDL correction<span>.cc</span></button>
+    <button data-act="saveGrade"><em data-s="Save grade to reuse">Save grade</em><span>.json</span></button>
+    <button class="pro" data-act="loadGrade">Load grade<span>.json</span></button>
+    <hr class="pro">
+    <button class="pro" data-act="test">Run self-test<span></span></button>
   </div>
   <input id="gradeFile" type="file" accept=".json" hidden>
   <input id="batchFile" type="file" accept="image/*,.tif,.tiff" multiple hidden>
@@ -323,6 +359,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     </section>
     <canvas id="qwinOv" aria-hidden="true"></canvas><!-- [qualifier window handle, 44] -->
     <div id="stills" aria-label="Stills"><button class="grab" id="grabStill" title="Grab still of the current grade (⌘⌥G). Click a still to wipe against it, double-click to apply its grade, ⌥-click to delete">+ Still</button></div><!-- [stills, 44] -->
+    <button class="btn" id="simCmp" title="Compare with the original (B). Drag across the picture to move the split"><svg class="i"><use href="#i-eye"/></svg><span>Compare before / after</span></button>
     <div id="drop">Drop an image, video, .cube or grade file</div>
     <div id="transport" hidden>
       <button class="tool icon" id="prevBtn" title="Previous frame (←)" aria-label="Previous frame"><svg class="i"><use href="#i-prev"/></svg></button>
@@ -335,7 +372,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
       <i class="tsep"></i>
       <button class="tool" id="inBtn" title="Mark in (I), ⌥X clears">In</button><button class="tool" id="outBtn" title="Mark out (O), ⌥X clears">Out</button>
     </div>
-    <div id="empty"><div><h2>Open a still or a clip to grade</h2><p>Drop an image, video, .cube LUT or saved grade anywhere in the window</p><div class="btns"><button class="btn primary" id="emptyOpen"><svg class="i"><use href="#i-open"/></svg>Open…</button><button class="btn" id="emptyChart">Use the test chart</button></div><small><kbd>⌘</kbd><kbd>O</kbd> open · <kbd>?</kbd> shortcuts</small></div></div>
+    <div id="empty"><div><h2>Open a picture or a video to start</h2><p>Drop a file anywhere in this window, press Open, or try the test chart</p><div class="btns"><button class="btn primary" id="emptyOpen"><svg class="i"><use href="#i-open"/></svg>Open…</button><button class="btn" id="emptyChart">Try the test chart</button></div><p class="ftypes">Works with JPG, PNG, TIFF, HEIC, WebP, MP4 and MOV. LUTs (.cube) and saved grades (.json) open too</p><small><kbd>⌘</kbd><kbd>O</kbd> open · <kbd>?</kbd> shortcuts</small></div></div>
   </div>
   <div id="strip">
     <div id="sgrip" title="Drag to resize the scopes"></div>
@@ -374,6 +411,26 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
     </section>
   </div>
 <aside>
+  <section id="simple" aria-label="Simple grading">
+    <button class="btn primary" id="autoBtn"><svg class="i"><use href="#i-spark"/></svg>Auto grade</button>
+    <p class="shelp">One click sets brightness, colour balance and skin tones for this picture. Then fine-tune below</p>
+    <div class="sstep"><h3><span class="step">1</span>Fix colour</h3>
+      <div class="field"><span>Shot on</span><select class="btn" id="sInput" aria-label="Camera profile"></select></div>
+      <p class="rh">Choose the camera profile if the picture looks flat and grey. Phone photos stay on the first choice</p>
+      <div id="s-1"></div></div>
+    <div class="sstep"><h3><span class="step">2</span>Brightness</h3><div id="s-2"></div></div>
+    <div class="sstep"><h3><span class="step">3</span>Skin</h3>
+      <div class="btns"><button class="btn" id="sSkin">Fix skin tones</button></div>
+      <p class="rh">Turns faces toward natural skin colour without changing the rest of the picture</p>
+      <div id="s-3"></div></div>
+    <div class="sstep"><h3><span class="step">4</span>Look</h3>
+      <p class="rh">Click a tile to give the picture a film look. Each tile shows your own picture</p>
+      <div id="s-4"></div><div id="s-tiles"></div></div>
+    <div id="sFoot">
+      <label class="field chk"><span>Show scopes</span><span class="sw"><input type="checkbox" id="sScopes"><i></i></span></label>
+      <button class="linkish" id="toPro">Need more control? Switch to Pro</button>
+    </div>
+  </section>
   <section id="meter" aria-label="Live readout"><h4>Frame</h4><dl id="meterL"></dl></section>
   <section class="page" data-p="convert" hidden>
     <div class="phead"><h3>Convert to Rec.709</h3><span class="spacer"></span><button class="tab" data-go="exposure" title="Next step: Exposure">Next</button><label class="sw" title="Turn this step on or off"><input type="checkbox" data-off="convert" checked><i></i></label></div>
@@ -428,6 +485,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 
 
 <div id="toast" role="status"></div>
+<div id="coach" role="dialog" aria-label="Quick start"><b></b><p></p><div class="cb"><span class="cn"></span><button class="btn" id="coachSkip">Skip</button><button class="btn primary" id="coachNext">Next</button></div></div>
 <div id="keys" hidden role="dialog" aria-label="Keyboard shortcuts"><div>
   <h4>File</h4>
   <dl><dt><kbd>⌘</kbd><kbd>O</kbd></dt><dd>Open image or video</dd><dt><kbd>⌘</kbd><kbd>E</kbd></dt><dd>Export LUT, 65 point</dd><dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo</dd><dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Redo</dd></dl>
@@ -444,7 +502,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:6px;bac
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const cv = $('#c');
 const gl = cv.getContext('webgl2', {preserveDrawingBuffer: true});
-if (!gl) { document.body.textContent = 'Grainhouse needs WebGL2.'; throw new Error('no webgl2'); }
+if (!gl) { document.body.textContent = "Grainhouse can't start its picture engine (WebGL 2). Update macOS or your browser, then open it again."; throw new Error('no webgl2'); }
 const hasFloatRT = !!gl.getExtension('EXT_color_buffer_float');
 const MAXT = gl.getParameter(gl.MAX_TEXTURE_SIZE);
 const bridge = window.webkit && window.webkit.messageHandlers; // present inside Grainhouse.app
@@ -1563,10 +1621,12 @@ function stopVideo(){ if(video){ video.pause(); URL.revokeObjectURL(video.src); 
 const fmtTime = t => `${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`;
 function setPlayIcon(){ $('#playBtn use').setAttribute('href', video && !video.paused ? '#i-pause' : '#i-play'); }
 function togglePlay(){ if(!video) return; video.paused ? video.play() : video.pause(); setPlayIcon(); }
+let srcName = ''; // file name of the open source (the file input is emptied after each pick)
 async function openFile(f){
-  const n = f.name.toLowerCase();
+  srcName = f.name; const n = f.name.toLowerCase();
   if(n.endsWith('.cube')) return loadCube(f);
   if(n.endsWith('.json')) return loadGrade(f);
+  if(!/^(image|video)\//.test(f.type) && !/\.(tiff?|png|jpe?g|webp|heic|heif)$/.test(n)) return status("Grainhouse can't open that kind of file. Use a JPG, PNG, TIFF or WebP picture, an .mp4 or .mov video, a .cube LUT or a saved grade", 8000);
   stopVideo();
   S.legal = f.type.startsWith('video/') ? 1 : 0; syncAll();
   const url = URL.createObjectURL(f);
@@ -1577,13 +1637,13 @@ async function openFile(f){
       $('#transport').hidden = false; $('#scrub').max = v.duration || 1; status(f.name);
     };
     v.onseeked = () => { uploadSource(v); dirty = true; };
-    v.onerror = () => status('This video codec cannot be decoded here. Try H.264 or HEVC in .mp4 / .mov');
+    v.onerror = () => status("This video can't be played here. Save it as .mp4 (H.264) or .mov and open it again", 8000);
   } else {
     const deep = await load16(f);
     if(deep){ URL.revokeObjectURL(url); setSource(null, deep.w, deep.h, deep.upload); return status(`${f.name}  ·  ${deep.w}×${deep.h}  ·  16-bit`); }
     const img = new Image();
     img.onload =() => { setSource(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); status(`${f.name}  ·  ${img.naturalWidth}×${img.naturalHeight}`); };
-    img.onerror = () => status('This image format cannot be opened. Use JPG, PNG, TIFF, HEIC or WebP');
+    img.onerror = () => status("This picture can't be opened. Save it as JPG, PNG or TIFF and open it again", 8000);
     img.src = url;
   }
 }
@@ -2250,6 +2310,36 @@ function balanceToSkin(){
   S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
 }
 function autoBase(){ autoExposure(); autoWB(); balanceToSkin(); const s = autoSkin(); highlightGuard(); return s; }
+// One-step grade for Simple mode: profile (file name, else log heuristic, else Rec.709), then base correction, then
+// contrast on a flat frame. One commit, so one undo step.
+const LOG_NAMES = [[/s-?log ?3/i, 2, 'Sony S-Log3'], [/s-?log ?2/i, 3, 'Sony S-Log2'], [/s-?log(?![23])/i, 4, 'Sony S-Log'],
+  [/v-?log/i, 10, 'Panasonic V-Log'], [/logc ?4/i, 7, 'ARRI LogC4'], [/logc/i, 6, 'ARRI LogC3'], [/c-?log ?3/i, 8, 'Canon C-Log3'],
+  [/c-?log ?2/i, 9, 'Canon C-Log2'], [/d-?log/i, 14, 'DJI D-Log'], [/protune/i, 15, 'GoPro Protune'], [/log3g10|redlog/i, 11, 'RED Log3G10']];
+// Levels of a display-referred scope frame: percentiles of Y' in IRE and mean chroma.
+function levels(px){ const y = new Float32Array(px.length/4); let sat = 0;
+  for(let i = 0, k = 0; i < px.length; i += 4, k++){ const r = px[i], g = px[i+1], b = px[i+2], Y = .2126*r + .7152*g + .0722*b; y[k] = 100*Y; sat += Math.hypot((b-Y)/1.8556, (r-Y)/1.5748); }
+  y.sort(); const q = p => y[Math.min(y.length-1, Math.floor(p*y.length))];
+  return {p1: q(.01), p2: q(.02), p98: q(.98), p99: q(.99), sat: sat/y.length}; }
+async function autoGrade(){
+  const name = srcName;
+  Object.assign(S, {input: 0, tone: 0, exp: 0, temp: 0, tint: 0, skinRot: 0, skinSat: 1, contrast: 1});
+  const lv = levels(scopeNow()), hint = LOG_NAMES.find(([re]) => re.test(name));
+  let prof, what;
+  if(hint){ prof = hint[1]; what = `Looks like ${hint[2]}`; }
+  // log: highlights stay low and colour is weak (calibrated on harness: 27/30 log, 14/105 normal false)
+  else if(lv.p99 <= 56 && lv.sat <= .08){ prof = 1; what = 'Looks like log, camera unknown: generic log'; }
+  else { prof = 0; what = 'Not sure it is log, so treated as Rec.709'; }
+  S.input = prof; S.tone = prof >= 1 ? 1 : 0;
+  const s = autoBase(), flat = levels(scopeNow());
+  if(flat.p98 - flat.p2 < 55){ S.contrast = 1.12; }
+  const exp = S.exp, rot = S.skinRot;
+  const expTxt = Math.abs(exp) < .05 ? 'exposure unchanged' : exp > 0 ? `brightened ${exp.toFixed(1)} stops` : `darkened ${(-exp).toFixed(1)} stops`;
+  const skinTxt = !s ? 'no skin found, skin untouched' : Math.abs(rot) < 1 ? 'skin already on the skin line' : `moved skin ${Math.abs(rot).toFixed(0)}° onto the skin line`;
+  const summary = `${what}. ${expTxt[0].toUpperCase()}${expTxt.slice(1)}, ${skinTxt}${S.contrast > 1 ? ', added contrast (flat frame)' : ''}.`;
+  syncAll(); dirty = true; commit();
+  return {summary, profile: prof, log: prof >= 1, exp, skinRot: rot, contrast: S.contrast, levels: lv};
+}
+window.autoGrade = autoGrade;
 // The grade, including which LUT is loaded: a library file by path, a hand-loaded .cube by its text.
 function gradeObj(){
   const lut = !lutLoaded ? null : libActive ? {lib: libActive, name: $('#lutName').textContent} : {cube: userCubeText, name: $('#lutName').textContent};
@@ -2652,6 +2742,77 @@ document.body.classList.add('empty');
   $('#emptyOpen').onclick = () => $('#file').click(); $('#emptyChart').onclick = () => { hide(); useChart(); }; }
 
 /* ---------- DaVinci Resolve node: the Grainhouse OFX plugin opens the app on its input frame ---------- */
+/* ---------- [beginner UI: simple / pro] owner: 22 ----------
+   Simple = an Auto grade button and four plain steps. Its sliders edit the same S keys as Pro, so the two always agree.
+   Default for new users; Pro is today's full UI. Resolve and the self-test always run Pro, and automation (webdriver) defaults to Pro. */
+const sl = (box, key, label, min, max, step, hint) => { slider(box, key, label, min, max, step); $(box).lastElementChild.insertAdjacentHTML('afterend', `<p class="rh">${hint}</p>`); };
+sl('#s-1', 'temp', 'Warmth', -1, 1, .01, 'Right makes the picture warmer and more orange, left cooler and bluer');
+sl('#s-1', 'tint', 'Tint', -1, 1, .01, 'Removes a green or a pink cast');
+sl('#s-1', 'sat', 'Colour', 0, 2, .01, 'How vivid the colours are. 0 is black and white');
+sl('#s-2', 'exp', 'Brightness', -4, 4, .01, 'Makes the whole picture lighter or darker');
+sl('#s-2', 'contrast', 'Contrast', .5, 1.5, .01, 'Pushes darks darker and lights lighter');
+sl('#s-2', 'hiExp', 'Highlights', -2, 2, .01, 'Brings back detail in bright areas such as sky and windows');
+sl('#s-2', 'shExp', 'Shadows', -2, 2, .01, 'Opens up dark areas so they show more detail');
+sl('#s-3', 'skinRot', 'Skin hue', -30, 30, .5, 'Shifts the colour of faces only, toward yellow or toward red');
+sl('#s-3', 'skinSat', 'Skin colour', 0, 2, .01, 'Makes faces more or less colourful, the rest stays put');
+sl('#s-4', 'lookAmt', 'Strength', 0, 1, .01, 'How much of the look is applied. 0 leaves the picture as it was');
+{ const si = $('#sInput'); si.innerHTML = $('#input').innerHTML; sync.push(() => { si.value = S.input; });
+  si.onchange = () => { $('#input').value = si.value; $('#input').dispatchEvent(new Event('change')); }; si.value = S.input; }
+async function simpleAuto(){
+  if(!srcDim) return status('Open a picture or a video first');
+  const b = $('#autoBtn'); b.disabled = true;
+  try {
+    if(typeof window.autoGrade === 'function') await window.autoGrade(); else { autoExposure(); autoWB(); autoSkin(); highlightGuard(); }
+    syncAll(); dirty = true; commit(); status('Auto graded. Fine-tune below, or pick a look');
+  } finally { b.disabled = false; }
+}
+$('#autoBtn').onclick = simpleAuto;
+$('#sSkin').onclick = () => { if(!srcDim) return status('Open a picture or a video first'); const k = autoSkin(); syncAll(); dirty = true; commit();
+  status(k ? 'Skin tones corrected' : 'No faces or skin found in this picture'); };
+$('#simCmp').onclick = () => { S.cmp = S.cmp ? 0 : 1; syncView(); dirty = true; if(S.cmp) status('Drag across the picture to move the split'); };
+{ const sv = syncView; syncView = () => { sv(); const c = $('#simCmp'); c.querySelector('span').textContent = S.cmp ? 'Hide compare' : 'Compare before / after'; c.classList.toggle('on', S.cmp > 0); }; }
+{ const sp = showPage; showPage = p => sp(document.body.classList.contains('simple') ? 'look' : p); } // no hidden steps or overlays in Simple
+$$('#menu [data-s]').forEach(e => e.dataset.p = e.textContent);
+$('#sScopes').onchange = e => { document.body.classList.toggle('sscopes', e.target.checked); localStorage.ghSScopes = e.target.checked ? 1 : 0; dirty = true; };
+if(localStorage.ghSScopes === '1'){ $('#sScopes').checked = true; document.body.classList.add('sscopes'); }
+function setUI(m, save = true){
+  const simple = m === 'simple';
+  document.body.classList.toggle('simple', simple);
+  $$('#modeSw button').forEach(b => b.classList.toggle('on', b.dataset.ui === m));
+  if(save) localStorage.ghUI = m;
+  $$('#menu [data-s]').forEach(e => e.textContent = simple ? e.dataset.s : e.dataset.p);
+  if(simple){ setTool(null); $('#s-tiles').appendChild(tileGrid); }
+  else $('#look').closest('.field').insertAdjacentElement('afterend', tileGrid);
+  showPage('look'); drawTiles(true); syncAll(); dirty = true;
+}
+$$('#modeSw button').forEach(b => b.onclick = () => setUI(b.dataset.ui));
+$('#toPro').onclick = () => setUI('pro');
+{ const q = new URLSearchParams(location.search).get('ui'), force = /resolve|selftest/.test(location.search);
+  const m = force ? 'pro' : q || localStorage.ghUI || (navigator.webdriver ? 'pro' : 'simple');
+  setUI(m === 'simple' ? 'simple' : 'pro', false); } // the default is not stored: only a click on the switch is
+// First-run guide: three marks (Auto grade, Look, Export) after the first picture opens in Simple. Shown once, ever.
+const COACH = [
+  ['#autoBtn', 'Start with Auto grade', 'One click fixes brightness, colour and skin tones. You can adjust everything after'],
+  ['#s-tiles', 'Pick a look', 'Click a tile to try that film look on your picture. Strength sets how much'],
+  ['#exportBtn', 'Export when you like it', 'Save the picture, a LUT for DaVinci Resolve, or the grade to reuse later']];
+let coachI = -1;
+function coachShow(i){
+  const c = $('#coach'); $$('.coachT').forEach(e => e.classList.remove('coachT'));
+  if(i >= COACH.length){ coachI = -1; c.removeAttribute('open'); return; }
+  coachI = i; const [sel, t, d] = COACH[i], el = $(sel); if(!el) return coachShow(i + 1);
+  el.scrollIntoView({block: 'nearest'}); el.classList.add('coachT');
+  c.querySelector('b').textContent = t; c.querySelector('p').textContent = d;
+  c.querySelector('.cn').textContent = `${i + 1} of ${COACH.length}`; $('#coachNext').textContent = i === COACH.length - 1 ? 'Done' : 'Next';
+  c.setAttribute('open', ''); const r = el.getBoundingClientRect(), h = c.offsetHeight;
+  c.style.left = Math.max(12, Math.min(innerWidth - 272, r.bottom < 48 ? r.right - 260 : r.left - 276)) + 'px';
+  c.style.top = Math.max(12, Math.min(innerHeight - h - 12, r.bottom < 48 ? r.bottom + 12 : r.top)) + 'px';
+}
+$('#coachNext').onclick = () => coachShow(coachI + 1);
+$('#coachSkip').onclick = () => coachShow(COACH.length);
+addEventListener('keydown', e => { if(e.key === 'Escape' && coachI >= 0) coachShow(COACH.length); });
+{ const s2 = setSource; setSource = (...a) => { const r = s2(...a);
+    if(document.body.classList.contains('simple') && !localStorage.ghCoach){ localStorage.ghCoach = '1'; setTimeout(() => coachShow(0), 600); }
+    return r; }; }
 const RESOLVE = location.search.includes('resolve');
 const bytesToB64 = u => { let t = ''; for(let i=0; i<u.length; i+=0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(t); };
 const b64ToBytes = t => { const b = atob(t), u = new Uint8Array(b.length); for(let i=0; i<b.length; i++) u[i] = b.charCodeAt(i); return u; };
