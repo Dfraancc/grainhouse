@@ -742,7 +742,7 @@ vec3 grade(vec3 src){
   { // shadows / midtones / highlights exposure, weighted by stops from 18% grey (-6 to +3)
     float t = clamp((log2(max(dot(lin,LW), 1e-6)/.18)+6.)/9., 0., 1.);
     lin *= exp2(u_shExp*(1.-t)*(1.-t) + u_midExp*2.*t*(1.-t) + u_hiExp*t*t); }
-  { vec3 g = vec3(1.+.25*u_temp, 1.-.2*u_tint, 1.-.25*u_temp); lin *= g/dot(g,LW); } // white balance that keeps brightness
+  { vec3 g = vec3(exp(.27*u_temp), 1.-.2*u_tint, exp(-.27*u_temp)); lin *= g/dot(g,LW); } // white balance that keeps brightness; temp is exponential (mired-like), +-2 covers 3200K-to-daylight casts
   lin = max(lin,0.);
   // tone scale on the RGB max, so hues hold; near white, colour eases toward neutral like film
   float mx = max(lin.r, max(lin.g, lin.b)), mt = aces2(mx);
@@ -1624,8 +1624,10 @@ const fmtTime = t => `${Math.floor(t/60)}:${(t%60).toFixed(2).padStart(5,'0')}`;
 function setPlayIcon(){ $('#playBtn use').setAttribute('href', video && !video.paused ? '#i-pause' : '#i-play'); }
 function togglePlay(){ if(!video) return; video.paused ? video.play() : video.pause(); setPlayIcon(); }
 let srcName = ''; // file name of the open source (the file input is emptied after each pick)
+let srcGamma = ''; // camera gamma from the file's own metadata (Sony XML at the end of the MP4), '' when unknown
 async function openFile(f){
-  srcName = f.name; const n = f.name.toLowerCase();
+  srcName = f.name; srcGamma = ''; const n = f.name.toLowerCase();
+  f.slice(Math.max(0, f.size - 16384)).text().then(t => { const m = /CaptureGammaEquation"\s+value="([^"]+)"/.exec(t); if(m && srcName === f.name) srcGamma = m[1].toLowerCase(); }).catch(() => {});
   if(n.endsWith('.cube')) return loadCube(f);
   if(n.endsWith('.json')) return loadGrade(f);
   if(!/^(image|video)\//.test(f.type) && !/\.(tiff?|png|jpe?g|webp|heic|heif)$/.test(n)) return status("Grainhouse can't open that kind of file. Use a JPG, PNG, TIFF or WebP picture, an .mp4 or .mov video, a .cube LUT or a saved grade", 8000);
@@ -1787,8 +1789,8 @@ slider('#g-exp','exp','Exposure',-4,4,.01);
 slider('#g-exp','shExp','Shadows',-2,2,.01);
 slider('#g-exp','midExp','Midtones',-2,2,.01);
 slider('#g-exp','hiExp','Highlights',-2,2,.01);
-slider('#g-wb','temp','Warmth',-1,1,.01);
-slider('#g-wb','tint','Tint',-1,1,.01);
+slider('#g-wb','temp','Warmth',-2,2,.01);
+slider('#g-wb','tint','Tint',-2,2,.01);
 $('#look').innerHTML = '<option value="-1">None</option>' + STOCKS.map((s, i) => `<option value="${i}">${s[0]}</option>`).join('');
 // Stock tiles: the current frame (grade, no effects) through None and every stock at the current strength;
 // click applies. Redrawn at most every 250 ms, only while the Look page shows and something changed.
@@ -1918,7 +1920,7 @@ $('#sgrip').onpointerdown = e => { const y0 = e.clientY, h0 = $('#strip').offset
 
 /* ---------- viewer: point grade, split, readout ---------- */
 const TOOLS = {e:[['exp','Exposure',-4,4],['shExp','Shadows',-2,2],['midExp','Midtones',-2,2],['hiExp','Highlights',-2,2]],
-  t:[['temp','Warmth',-1,1],['tint','Tint',-1,1]], c:[['contrast','Contrast',.5,1.5],['pivot','Pivot',.2,.8]],
+  t:[['temp','Warmth',-2,2],['tint','Tint',-2,2]], c:[['contrast','Contrast',.5,1.5],['pivot','Pivot',.2,.8]],
   s:[['sat','Saturation',0,2],['satS','Shadow saturation',0,2],['satM','Midtone saturation',0,2],['satH','Highlight saturation',0,2]],
   d:[['density','Film density',0,1]], w:[['gam','Midtone wheel'],['off','Offset wheel']]}; // wheels: drag any way
 let tool = null; // {k, i}: the key and which of its controls
@@ -2257,7 +2259,7 @@ function matchSkin(T){
     S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
   const t0 = S.temp, i0 = S.tint; let best = null;
   for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
-    S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
+    S.temp = clamp(t0+dT, -2, 2); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
     const px = scopeNow(), s = skinStats(px); if(!s) continue; const rg = rgOf(px);
     const cost = wrap(s.hue - T.hue)**2 + (1000*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
     if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
@@ -2270,19 +2272,24 @@ function fitTo(ref, withExp, meas = px => linMean(i => px[i], SW*SH), passes = 4
   for(let it=0; it<passes; it++){ // the tone curve and look bend the response, so close in over a few passes
     renderTo(scopeFB, SW, SH, srcTex, {}); const cur = meas(readScope());
     if(withExp) S.exp = clamp(S.exp + Math.log2(ref[3]/cur[3]), -4, 4);
-    const gR = 1+.25*S.temp, gG = 1-.2*S.tint, gB = 1-.25*S.temp;
+    const gR = Math.exp(.27*S.temp), gG = 1-.2*S.tint, gB = Math.exp(-.27*S.temp);
     const A = (ref[0]/ref[1])/(cur[0]/cur[1])*gR/gG, B = (ref[2]/ref[1])/(cur[2]/cur[1])*gB/gG; // wanted R/G and B/G gains
-    S.temp = clamp(4*(A-B)/(A+B), -1.5, 1.5); S.tint = clamp((1-2/(A+B))/.2, -1.5, 1.5);
+    S.temp = clamp(Math.log(A/B)/.54, -2, 2); S.tint = clamp((1-1/Math.sqrt(A*B))/.2, -2, 2);
   }
 }
-// Linear mean of the frame's most neutral mid-level pixels (lowest 4% saturation): what should be grey.
+// Illuminant estimate of the frame: shades of grey (Minkowski p=4 mean, linear) over unclipped, non-skin pixels.
+// The old "least saturated 4%" picked objects that the cast itself had turned grey, so warm/cool casts were never
+// corrected (2026-12-09, owner's Sony clips with synthetic 4000K/9500K casts: error 84 -> 84; this: 84 -> ~30).
 function neutralMean(px){
-  const c = [];
-  for(let i=0; i<px.length; i+=4){ const r = Math.pow(clamp(px[i],0,1),2.4), g = Math.pow(clamp(px[i+1],0,1),2.4), b = Math.pow(clamp(px[i+2],0,1),2.4);
-    const mx = Math.max(r,g,b), y = .2126*r+.7152*g+.0722*b; if(y < .01 || mx > .95 || skinWeight(skinHue([px[i], px[i+1], px[i+2]])) > .05) continue; c.push([(mx-Math.min(r,g,b))/mx, r, g, b]); } // skin is not grey
-  c.sort((a, b) => a[0]-b[0]); const n = Math.min(c.length, Math.max(20, Math.round(c.length*.04)));
-  let r = 1e-6, g = 1e-6, b = 1e-6; for(let i=0; i<n; i++){ r += c[i][1]; g += c[i][2]; b += c[i][3]; }
-  return [r/n, g/n, b/n, (.2126*r+.7152*g+.0722*b)/n];
+  const P = 4; let r = 0, g = 0, b = 0, n = 0, r2 = 0, g2 = 0, b2 = 0, n2 = 0;
+  for(let i=0; i<px.length; i+=4){ const R = Math.pow(clamp(px[i],0,1),2.4), G = Math.pow(clamp(px[i+1],0,1),2.4), B = Math.pow(clamp(px[i+2],0,1),2.4);
+    const mx = Math.max(R,G,B), y = .2126*R+.7152*G+.0722*B; if(y < .005 || mx > .95) continue;
+    const sk = skinWeight(skinHue([px[i], px[i+1], px[i+2]])) > .05; r += R**P; g += G**P; b += B**P; n++;
+    if(!sk){ r2 += R**P; g2 += G**P; b2 += B**P; n2++; } }
+  if(!n) return [1, 1, 1, 1];
+  // skin is not grey, so leave it out; unless most of the frame reads as skin, which is what a warm cast looks like
+  if(n2 > .5*n){ r = r2; g = g2; b = b2; n = n2; }
+  [r, g, b] = [r, g, b].map(v => Math.pow(v/n, 1/P)); return [r, g, b, .2126*r+.7152*g+.0722*b];
 }
 // The one skin metric: hue angle in BT.709 Y'CbCr of the display-encoded colour (0 = +Cb, counter-clockwise),
 // against the 123 degree skin line. offset > 0: too yellow/green, < 0: too pink/red.
@@ -2315,7 +2322,10 @@ function skinStats(px, W = SW, H = SH){
 }
 function scopeNow(){ renderTo(scopeFB, SW, SH, srcTex, {}); return readScope(); }
 // Auto white balance: neutralise what should be grey (near-neutral pixels, refined over passes).
-function autoWB(){ fitTo([1,1,1,1], false, neutralMean, 6); }
+// Small estimates are mostly scene colour (a red wall, grass), not a cast, so they are shrunk toward 0: on the owner's
+// correctly balanced Sony clips this keeps the camera's balance, while real casts (|temp| ~1-2) are still corrected.
+function autoWB(){ fitTo([1,1,1,1], false, neutralMean, 6); const sh = (v, d) => Math.sign(v)*Math.max(Math.abs(v)-d, 0);
+  S.temp = sh(S.temp, .2); S.tint = sh(S.tint, .2); }
 // Auto skin: measure the skin hue after white balance, then turn it onto the skin line (luma kept).
 // Perceptual skin hue (Oklab, degrees) of the skin patch of a scope frame: skin ~40-70, green-yellow above ~85.
 function skinOkHue(px, s){
@@ -2333,8 +2343,11 @@ function skinOkHue(px, s){
 function autoSkin(){
   S.skinRot = 0; S.skinSat = 1; const px0 = scopeNow(), s0 = skinStats(px0); if(!s0) return null;
   const okBefore = skinOkHue(px0, s0);
-  S.skinHue = s0.hue; S.skinRot = clamp(123 - s0.hue, -30, 30);
-  for(let it=0; it<2; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + 123 - s.hue, -30, 30); }
+  // Real skin spreads around the 123 degree line; only skin outside 115-131 is moved, and only to the band edge,
+  // so a natural face is left alone instead of being forced onto one hue.
+  const pull = h => clamp(h, SKIN_LINE-8, SKIN_LINE+8) - h;
+  S.skinHue = s0.hue; S.skinRot = clamp(pull(s0.hue), -30, 30);
+  for(let it=0; it<2; it++){ const s = skinStats(scopeNow()); if(s && S.skinRot) S.skinRot = clamp(S.skinRot + pull(s.hue), -30, 30); }
   const pxA = scopeNow(), sA = skinStats(pxA), okAfter = sA ? skinOkHue(pxA, sA) : null;
   if(okAfter != null && okAfter > 85 && (okBefore == null || okAfter > okBefore)) S.skinRot = 0;
   return s0;
@@ -2361,14 +2374,14 @@ function balanceToSkin(){
   const wrap = a => ((a % 360) + 540) % 360 - 180, t0 = S.temp, i0 = S.tint, grey = px => { const m = neutralMean(px); return Math.abs(m[0]/m[1]-1) + Math.abs(m[2]/m[1]-1); };
   let best = null;
   for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
-    S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
+    S.temp = clamp(t0+dT, -2, 2); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
     // Neutrals decide; skin only breaks near-ties. A full-weight skin term pulled whole frames green (owner report
     // 2026-12-09: tint -0.30 on a daylight clip with 109 deg skin). Skin is turned locally by autoSkin instead.
     const px = scopeNow(), s = skinStats(px), cost = (1000*grey(px))**2 + (s ? .02*wrap(s.hue-123)**2 : 0);
     if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
   S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
 }
-function autoBase(){ autoExposure(); autoWB(); balanceToSkin(); const s = autoSkin(); highlightGuard(); return s; }
+function autoBase(){ autoWB(); autoExposure(); const s = autoSkin(); highlightGuard(); return s; }
 // One-step grade for Simple mode: profile (file name, else log heuristic, else Rec.709), then base correction, then
 // contrast on a flat frame. One commit, so one undo step.
 const LOG_NAMES = [[/s-?log ?3/i, 2, 'Sony S-Log3'], [/s-?log ?2/i, 3, 'Sony S-Log2'], [/s-?log(?![23])/i, 4, 'Sony S-Log'],
@@ -2383,11 +2396,13 @@ async function autoGrade(){
   const name = srcName;
   commit(); // baseline for undo: the pre-grade state becomes the entry this grade undoes to
   Object.assign(S, {input: 0, tone: 0, exp: 0, temp: 0, tint: 0, skinRot: 0, skinSat: 1, contrast: 1});
-  const lv = levels(scopeNow()), hint = LOG_NAMES.find(([re]) => re.test(name));
+  const lv = levels(scopeNow()), hint = LOG_NAMES.find(([re]) => re.test(srcGamma) || re.test(name));
   let prof, what;
-  if(hint){ prof = hint[1]; what = `Looks like ${hint[2]}`; }
-  // log: highlights stay low and colour is weak (calibrated on harness: 27/30 log, 14/105 normal false)
-  else if(lv.p99 <= 56 && lv.sat <= .08){ prof = 1; what = 'Looks like log, camera unknown: generic log'; }
+  if(hint){ prof = hint[1]; what = srcGamma ? `${hint[2]} (from the file's camera metadata)` : `Looks like ${hint[2]}`; }
+  else if(srcGamma){ prof = 0; what = `Camera recorded ${srcGamma}, so treated as Rec.709`; }
+  // Frames without a file (Resolve hand-off) only: highlights stay low and colour is weak. Not used on opened files:
+  // it called 2 of the owner's 6 Rec.709 Sony clips log and wrecked them (2026-12-09).
+  else if(!name && lv.p99 <= 56 && lv.sat <= .08){ prof = 1; what = 'Looks like log, camera unknown: generic log'; }
   else { prof = 0; what = 'Not sure it is log, so treated as Rec.709'; }
   S.input = prof; S.tone = prof >= 1 ? 1 : 0;
   const s = autoBase(), flat = levels(scopeNow());
@@ -2806,8 +2821,8 @@ document.body.classList.add('empty');
    Simple = an Auto grade button and four plain steps. Its sliders edit the same S keys as Pro, so the two always agree.
    Default for new users; Pro is today's full UI. Resolve and the self-test always run Pro, and automation (webdriver) defaults to Pro. */
 const sl = (box, key, label, min, max, step, hint) => { slider(box, key, label, min, max, step); $(box).lastElementChild.insertAdjacentHTML('afterend', `<p class="rh">${hint}</p>`); };
-sl('#s-1', 'temp', 'Warmth', -1, 1, .01, 'Right makes the picture warmer and more orange, left cooler and bluer');
-sl('#s-1', 'tint', 'Tint', -1, 1, .01, 'Removes a green or a pink cast');
+sl('#s-1', 'temp', 'Warmth', -2, 2, .01, 'Right makes the picture warmer and more orange, left cooler and bluer');
+sl('#s-1', 'tint', 'Tint', -2, 2, .01, 'Removes a green or a pink cast');
 sl('#s-1', 'sat', 'Colour', 0, 2, .01, 'How vivid the colours are. 0 is black and white');
 sl('#s-2', 'exp', 'Brightness', -4, 4, .01, 'Makes the whole picture lighter or darker');
 sl('#s-2', 'contrast', 'Contrast', .5, 1.5, .01, 'Pushes darks darker and lights lighter');
