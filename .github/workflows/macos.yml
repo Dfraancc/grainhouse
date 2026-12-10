@@ -23,5 +23,12 @@ jobs:
       - name: e2e dependencies (playwright-core only; the runner's installed Google Chrome is used)
         run: npm ci
         working-directory: tools/e2e
+      - name: Test photos cache
+        uses: actions/cache@v4
+        with:
+          path: tools/harness/img
+          key: harness-img-${{ hashFiles('tools/harness/fetch-img.sh') }}
+      - name: Fetch test photos (Unsplash License, not redistributed in the repo)
+        run: tools/harness/fetch-img.sh
       - name: e2e suite
         run: node tools/e2e/e2e.mjs
