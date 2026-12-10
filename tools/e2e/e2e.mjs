@@ -432,6 +432,12 @@ if(VIDEO && fs.existsSync(VIDEO)){ const p = await ctx.newPage(); watch(p); cons
   check('autoGrade on video: samples 5 frames', seeks >= 5, `${seeks} seeks, ${ms} ms, ${r.summary}`);
   await p.click('#undoBtn');
   check('autoGrade on video: one undo restores the grade', (await p.evaluate(() => JSON.stringify(gradeOf(S)))) === g0);
+  // Busy state: the button says "Grading…" and is disabled while a grade takes over 0.5 s, then gets its label back.
+  await p.evaluate(() => document.querySelector('#autoBtn').click());
+  const busy = await p.waitForFunction(() => { const b = document.querySelector('#autoBtn'); return b.textContent.includes('Grading') && b.disabled; }, null, {timeout: 4000}).then(() => true, () => false);
+  check('autoGrade on video: button shows Grading… and is disabled while it runs', busy);
+  await p.waitForFunction(() => { const b = document.querySelector('#autoBtn'); return !b.disabled && b.textContent.trim() === 'Auto grade'; }, null, {timeout: 30000}).catch(() => {});
+  check('autoGrade on video: button label and enabled state restored', await p.evaluate(() => { const b = document.querySelector('#autoBtn'); return !b.disabled && b.textContent.trim() === 'Auto grade'; }));
   noNewErrors('autoGrade video', e0); await p.close(); }
 // 13. autoGrade (Simple mode): one call, a plain summary, the grade changes, one undo restores it.
 { const p = await ctx.newPage(); watch(p); const e0 = errors.length;
