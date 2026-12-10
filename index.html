@@ -2440,7 +2440,8 @@ async function autoGrade(){
   else { prof = 0; what = 'Not sure it is log, so treated as Rec.709'; }
   S.input = prof; S.tone = prof >= 1 ? 1 : 0;
   const s = video && video.duration > 0 ? await autoBaseVideo() : autoBase(), flat = levels(scopeNow());
-  if(flat.p98 - flat.p2 < 55){ S.contrast = 1.12; }
+  // Contrast shifts skin hue (about 2 deg on the owner's warm frames), so the skin pull is redone with contrast in place.
+  if(flat.p98 - flat.p2 < 55){ S.contrast = 1.12; autoSkin(); }
   const exp = S.exp, rot = S.skinRot;
   const expTxt = Math.abs(exp) < .05 ? 'exposure unchanged' : exp > 0 ? `brightened ${exp.toFixed(1)} stops` : `darkened ${(-exp).toFixed(1)} stops`;
   const skinTxt = !s ? 'no skin found, skin untouched' : Math.abs(rot) < 1 ? 'skin already on the skin line' : `moved skin ${Math.abs(rot).toFixed(0)}° onto the skin line`;
