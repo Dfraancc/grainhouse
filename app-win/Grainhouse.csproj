@@ -11,7 +11,7 @@
     <RootNamespace>Grainhouse</RootNamespace>
     <Version>0.0.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <GHTelemetryURL>off</GHTelemetryURL> <!-- anything but an http(s) URL switches the usage count off -->
+    <GHTelemetryURL>https://grainhouse-usage.c881951.workers.dev</GHTelemetryURL> <!-- usage-count Worker (server/), same as the Mac build; -p:GHTelemetryURL=off switches it off -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
