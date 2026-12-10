@@ -104,20 +104,29 @@ async function setupPortrait(prefix, vn){
   Object.assign(S, DEF, {legal:0, input: VARIANTS[vn].log ? 1 : 0, tone: VARIANTS[vn].log ? 1 : 0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
   setSource(V.c, V.W, V.H); }
 // Source to target: skin level, then white balance (skin hue + grey ratios), then skin rotation onto the target hue.
-function matchTo(T){
+let GREY_ROT = false, GREY_W = 1000, MATCH_GRID = [-.3,-.15,0,.15,.3]; // weight of grey-ratio error against skin degrees in the WB grid (cost = deg^2 + (W*ratio)^2)
+function matchTo(T, rec){
   for(let it = 0; it < 4; it++){ const s = skinStats(scopeNow()); if(!s) break;
     S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
   const t0 = S.temp, i0 = S.tint; let best = null;
-  for(const dT of [-.3,-.15,0,.15,.3]) for(const dI of [-.3,-.15,0,.15,.3]){
+  for(const dT of MATCH_GRID) for(const dI of MATCH_GRID){
     S.temp = clamp(t0+dT, -1.5, 1.5); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
     const px = scopeNow(), s = skinStats(px); if(!s) continue; const rg = greyRG(px);
-    const cost = wrapA(s.hue - T.hue)**2 + (1000*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
+    const cost = wrapA(s.hue - T.hue)**2 + (GREY_W*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
     if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
   S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
+  if(rec) rec.wb = stats();
   S.skinRot = 0; S.skinSat = 1; const s0 = skinStats(scopeNow()); if(!s0) return;
   S.skinHue = s0.hue; for(let it = 0; it < 3; it++){ const s = skinStats(scopeNow()); if(s) S.skinRot = clamp(S.skinRot + wrapA(T.hue - s.hue), -30, 30); }
+  // Rotation vs grey: the full rotation can push greys off their reference ratios. Pick the strength (lambda of the full
+  // rotation) with the lowest joint cost: skin degrees + grey ratio error, same weights as the WB grid.
+  if(GREY_ROT){ const full = S.skinRot; let best = null;
+    for(const lam of [1, .75, .5, .25, 0]){ S.skinRot = lam*full; const px = scopeNow(), s = skinStats(px); if(!s) continue; const rg = greyRG(px);
+      const cost = wrapA(s.hue - T.hue)**2 + (GREY_W*(Math.abs(rg[0]-T.rg[0]) + Math.abs(rg[1]-T.rg[1])))**2;
+      if(!best || cost < best.cost) best = {cost, lam}; }
+    S.skinRot = best ? best.lam*full : full; }
 }
-const pairDiff = (a, b) => ({skinOff: a.hue == null || b.hue == null ? null : +wrapA(a.hue - b.hue).toFixed(1),
+const pairDiff = (a, b) => ({greyErr: +(1000*(Math.abs(a.rg[0]-b.rg[0]) + Math.abs(a.rg[1]-b.rg[1]))).toFixed(1), skinOff: a.hue == null || b.hue == null ? null : +wrapA(a.hue - b.hue).toFixed(1),
   ireDiff: a.ire == null || b.ire == null ? null : +(a.ire - b.ire).toFixed(1), dE: +dE(a.lab, b.lab).toFixed(2),
   dEchroma: +Math.hypot(a.lab[1]-b.lab[1], a.lab[2]-b.lab[2]).toFixed(2)});
 // Pre-rotation look (exposure + WB, skin not rotated): Auto always lands skin on 123, so it cannot show a pair difference.
@@ -126,8 +135,8 @@ export async function matchPairs(pairs){ const out = [];
   for(const [src, ref] of pairs){
     await setupPortrait(...ref); preSkin(); const T0 = stats();
     await setupPortrait(...src); preSkin(); const before = stats();
-    matchTo({hue: T0.hue, ire: T0.ire, rg: T0.rg}); const after = stats();
-    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), after: pairDiff(after, T0)}); }
+    const rec = {}; matchTo({hue: T0.hue, ire: T0.ire, rg: T0.rg}, rec); const after = stats();
+    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), wb: rec.wb ? pairDiff(rec.wb, T0) : null, after: pairDiff(after, T0), skinRot: +S.skinRot.toFixed(1)}); }
   return out; }
 // autoGrade over the portrait set (no file name, so the log heuristic decides): profile, summary and output metrics.
 export async function runGrade(variants = Object.keys(VARIANTS)){
@@ -145,4 +154,4 @@ export async function runGrade(variants = Object.keys(VARIANTS)){
   }
   return rows;
 }
-window.GH = {run, score, VARIANTS, matchPairs, runGrade};
+window.GH = {run, score, VARIANTS, matchPairs, runGrade, setGreyW: w => { GREY_W = w; }, setGreyRot: b => { GREY_ROT = b; }, setGrid: g => { MATCH_GRID = g; }};
