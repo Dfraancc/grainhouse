@@ -421,6 +421,18 @@ try {
     check('mode persists across reload (Simple)', await sp.evaluate(() => document.body.classList.contains('simple')));
     noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
   }
+// 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
+if(VIDEO && fs.existsSync(VIDEO)){ const p = await ctx.newPage(); watch(p); const e0 = errors.length;
+  await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof autoGrade === 'function', null, {timeout: 60000});
+  await p.setInputFiles('#file', VIDEO); await p.waitForFunction(() => !!video && video.readyState >= 2 && video.duration > 0, null, {timeout: 60000});
+  await p.evaluate(() => { window.__seeks = 0; video.addEventListener('seeked', () => window.__seeks++); });
+  const g0 = await p.evaluate(() => JSON.stringify(gradeOf(S)));
+  const t0 = Date.now(); const r = await p.evaluate(() => autoGrade()); const ms = Date.now() - t0;
+  const seeks = await p.evaluate(() => window.__seeks);
+  check('autoGrade on video: samples 5 frames', seeks >= 5, `${seeks} seeks, ${ms} ms, ${r.summary}`);
+  await p.click('#undoBtn');
+  check('autoGrade on video: one undo restores the grade', (await p.evaluate(() => JSON.stringify(gradeOf(S)))) === g0);
+  noNewErrors('autoGrade video', e0); await p.close(); }
 // 13. autoGrade (Simple mode): one call, a plain summary, the grade changes, one undo restores it.
 { const p = await ctx.newPage(); watch(p); const e0 = errors.length;
   await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof autoGrade === 'function', null, {timeout: 60000});
