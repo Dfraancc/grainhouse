@@ -2323,6 +2323,13 @@ function skinStats(px, W = SW, H = SH){
   return {hue: a, ire: 100*syy/sw, at: [bx/W, by/H]};
 }
 function scopeNow(){ renderTo(scopeFB, SW, SH, srcTex, {}); return readScope(); }
+// Small scope (160 px wide) for the WB grid search: same shader, about 1/9 of the pixels per candidate read.
+let miniFB = null, miniTex = null, miniW = 0, miniH = 0;
+function scopeMini(){ const w = 160, h = Math.max(1, Math.round(160*SH/SW));
+  if(!miniFB || miniW !== w || miniH !== h){ if(!miniTex) miniTex = tex2D(gl.NEAREST); gl.bindTexture(gl.TEXTURE_2D, miniTex);
+    if(hasFloatRT) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,null); else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    miniFB = miniFB || target(miniTex); miniW = w; miniH = h; }
+  renderTo(miniFB, w, h, srcTex, {}); return readScope(0, 0, w, h); }
 // Auto white balance: neutralise what should be grey (near-neutral pixels, refined over passes).
 // Small estimates are mostly scene colour (a red wall, grass), not a cast, so they are shrunk toward 0: on the owner's
 // correctly balanced Sony clips this keeps the camera's balance, while real casts (|temp| ~1-2) are still corrected.
@@ -2384,7 +2391,7 @@ function balanceToSkin(coarse){
     S.temp = clamp(t0+dT, -2, 2); S.tint = clamp(i0+dI, -1.5, 1.5); S.skinRot = 0;
     // Neutrals decide; skin only breaks near-ties. A full-weight skin term pulled whole frames green (owner report
     // 2026-12-09: tint -0.30 on a daylight clip with 109 deg skin). Skin is turned locally by autoSkin instead.
-    const px = scopeNow(), s = skinStats(px), cost = (1000*grey(px))**2 + (s ? .02*wrap(s.hue-123)**2 : 0);
+    const px = coarse ? scopeMini() : scopeNow(), s = skinStats(px, coarse ? miniW : SW, coarse ? miniH : SH), cost = (1000*grey(px))**2 + (s ? .02*wrap(s.hue-123)**2 : 0);
     if(!best || cost < best.cost) best = {cost, t: S.temp, i: S.tint}; }
   S.temp = best ? best.t : t0; S.tint = best ? best.i : i0;
 }
@@ -2864,11 +2871,12 @@ sl('#s-more', 'grain', 'Film grain', 0, 1, .01, 'Adds fine film texture to the w
   si.onchange = () => { $('#input').value = si.value; $('#input').dispatchEvent(new Event('change')); }; si.value = S.input; }
 async function simpleAuto(){
   if(!srcDim) return status('Open a picture or a video first');
-  const b = $('#autoBtn'); b.disabled = true;
+  const b = $('#autoBtn'), txt = b.lastChild, was = txt.textContent; b.disabled = true;
+  const busy = setTimeout(() => { txt.textContent = 'Grading…'; }, 500); // label only when the grade takes over 0.5 s
   try {
     if(typeof window.autoGrade === 'function') await window.autoGrade(); else { autoExposure(); autoWB(); autoSkin(); highlightGuard(); }
     syncAll(); dirty = true; commit(); status('Auto graded');
-  } finally { b.disabled = false; }
+  } finally { clearTimeout(busy); txt.textContent = was; b.disabled = false; }
 }
 $('#autoBtn').onclick = simpleAuto;
 $('#sSkin').onclick = () => { if(!srcDim) return status('Open a picture or a video first'); const k = autoSkin(); syncAll(); dirty = true; commit();
