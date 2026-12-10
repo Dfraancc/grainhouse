@@ -3,6 +3,31 @@
 Open tasks live as GitHub Issues (one issue per task, label = area). This file is the overview.
 To take a task: assign yourself the issue, work on a branch, open a pull request that says `Closes #<n>`.
 
+## Done (v1.2.0, 9 December 2026)
+
+**Platforms**
+- Windows: Resolve node as a Win64 DLL plus a WebView2 editor, Inno Setup installer, built and tested by GitHub Actions (`windows.yml`) and attached to every release
+- Mac app is universal (Apple Silicon M1-M5 and Intel, macOS 13+); the node loads on macOS 10.15+
+
+**Auto grade** (measured on the owner's Sony clips, `tools/wbeval`)
+- White balance re-estimated with shades-of-grey (p=4): warm/cool casts are corrected now. Error to the camera-balanced frame: median 29.9 to 20.9, worst 126.6 to 58
+- Warmth exponential (mired-like), range ±2; tint ±2; small estimates kept at the camera's balance
+- Fixed: Auto grade tinted whole frames green to push skin onto the skin line; skin inside 115-131° is left alone
+- Camera gamma read from Sony MP4 metadata (S-Log3, S-Cinetone, Rec.709)
+- One undo step
+
+**UI**
+- Simple mode (default): Auto grade, Warmth, Tint, Brightness, 13 look tiles, the rest under More. Clickable controls 26 to 13
+- Pro mode keeps the full 7-step grade
+- 16-bit lossless still export (PNG, TIFF), new glass-cube icon
+- Website with live project activity: https://dfraancc.github.io/grainhouse/
+
+## In progress
+
+- Log detection for Resolve frames (no file metadata there), calibrated on the owner's clip library
+- Clip metadata from Resolve into the editor; real node test in DaVinci Resolve (#4)
+- Skin and white balance consistency across a clip (#8)
+
 ## Done (v1.1.1, December 2026)
 
 **Colour science**
