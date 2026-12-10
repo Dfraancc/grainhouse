@@ -2393,7 +2393,8 @@ const LOG_NAMES = [[/s-?log ?3/i, 2, 'Sony S-Log3'], [/s-?log ?2/i, 3, 'Sony S-L
 function levels(px){ const y = new Float32Array(px.length/4); let sat = 0;
   for(let i = 0, k = 0; i < px.length; i += 4, k++){ const r = px[i], g = px[i+1], b = px[i+2], Y = .2126*r + .7152*g + .0722*b; y[k] = 100*Y; sat += Math.hypot((b-Y)/1.8556, (r-Y)/1.5748); }
   y.sort(); const q = p => y[Math.min(y.length-1, Math.floor(p*y.length))];
-  return {p1: q(.01), p2: q(.02), p98: q(.98), p99: q(.99), sat: sat/y.length}; }
+  let black = 0; for(let k = 0; k < y.length; k++) if(y[k] < 9.5) black++; // S-Log3 has no pixels below ~9.5 IRE
+  return {p1: q(.01), p2: q(.02), p98: q(.98), p99: q(.99), sat: sat/y.length, black: black/y.length}; }
 async function autoGrade(){
   const name = srcName;
   commit(); // baseline for undo: the pre-grade state becomes the entry this grade undoes to
@@ -2402,9 +2403,9 @@ async function autoGrade(){
   let prof, what;
   if(hint){ prof = hint[1]; what = srcGamma ? `${hint[2]} (from the file's camera metadata)` : `Looks like ${hint[2]}`; }
   else if(srcGamma){ prof = 0; what = `Camera recorded ${srcGamma}, so treated as Rec.709`; }
-  // Frames without a file (Resolve hand-off) only: highlights stay low and colour is weak. Not used on opened files:
-  // it called 2 of the owner's 6 Rec.709 Sony clips log and wrecked them (2026-12-09).
-  else if(!name && lv.p99 <= 56 && lv.sat <= .08){ prof = 1; what = 'Looks like log, camera unknown: generic log'; }
+  // Frames without a file (Resolve hand-off) only. S-Log3 has a black floor (no pixels under ~9.5 IRE) while Rec.709
+  // crushes blacks; the old p99/sat rule called 21 of 162 Rec.709 frames log on the owner's library (2026-12-10).
+  else if(!name && lv.black <= .0001 && lv.p1 >= 12){ prof = 1; what = 'Looks like log, camera unknown: generic log'; }
   else { prof = 0; what = 'Not sure it is log, so treated as Rec.709'; }
   S.input = prof; S.tone = prof >= 1 ? 1 : 0;
   const s = autoBase(), flat = levels(scopeNow());
