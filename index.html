@@ -2960,6 +2960,9 @@ if(RESOLVE){
     S.legal = 0; // node input is data levels. Grain, halation, bloom and vignette stay: the node renders them (ofx/gheffects.h), not the LUT
     loadHalfFrame(b64ToBytes(await bridge.resolve.postMessage({op:'frame'})));
     past = []; future = []; lastSnap = null; syncAll(); commit(); dirty = true;
+    // Which clip is this? The app asks Resolve (Studio scripting) for the clip under the playhead and reads its camera gamma. Quiet on free Resolve.
+    bridge.resolve.postMessage({op:'clip'}).then(j => { const c = JSON.parse(j || '{}'); if(!c.name) return;
+      const g = (c.gamma || c.colorSpace || '').toLowerCase(); if(g || LOG_NAMES.some(([re]) => re.test(c.name))){ srcName = c.name; srcGamma = g; } }).catch(() => {});
     status('Grading the Resolve node. Press Apply to Resolve when done');
     if(location.search.includes('autoapply')) applyToResolve();
   })().catch(e => status(`Resolve: ${e.message}`, 9000));
