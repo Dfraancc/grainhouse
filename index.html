@@ -2249,14 +2249,17 @@ async function matchTo(f){
   try { await img.decode(); } catch { return status('This image cannot be opened'); } finally { URL.revokeObjectURL(url); }
   const c = document.createElement('canvas'); c.width = 256; c.height = Math.max(1, Math.round(256*img.naturalHeight/img.naturalWidth));
   const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
-  const rp = Float32Array.from(d, v => v/255), rs = skinStats(rp, c.width, c.height), rgOf = px => { const m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; };
-  if(rs && skinStats(scopeNow())){ matchSkin({hue: rs.hue, ire: rs.ire, rg: rgOf(rp)}); syncAll(); dirty = true; commit(); return status('Matched on skin'); }
+  const rp = Float32Array.from(d, v => v/255), rs = skinStats(rp, c.width, c.height);
+  if(rs && skinStats(scopeNow())){ matchSkin({hue: rs.hue, ire: rs.ire, rg: greyRGLow(rp)}); syncAll(); dirty = true; commit(); return status('Matched on skin'); }
   fitTo(linMean(i => d[i]/255, c.width*c.height), true);
   syncAll(); dirty = true; commit(); status('Matched on greys');
 }
+// Grey ratios for Match from low-chroma pixels (spread <= .3), so the target is a neutral, not the scene average.
+// Falls back to the whole-frame neutral when under 2% of pixels pass.
+function greyRGLow(px){ let m = neutralMean(px, .3); if(m[4] < .02) m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; }
 // Skin match: exposure to the reference's skin level, white balance on skin hue + grey ratios, skin rotation to its hue.
 function matchSkin(T){
-  const wrap = a => ((a % 360) + 540) % 360 - 180, rgOf = px => { const m = neutralMean(px); return [m[0]/m[1], m[2]/m[1]]; };
+  const wrap = a => ((a % 360) + 540) % 360 - 180, rgOf = greyRGLow;
   for(let it = 0; it < 4; it++){ const s = skinStats(scopeNow()); if(!s) break;
     S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
   const t0 = S.temp, i0 = S.tint; let best = null;
@@ -2282,16 +2285,18 @@ function fitTo(ref, withExp, meas = px => linMean(i => px[i], SW*SH), passes = 4
 // Illuminant estimate of the frame: shades of grey (Minkowski p=4 mean, linear) over unclipped, non-skin pixels.
 // The old "least saturated 4%" picked objects that the cast itself had turned grey, so warm/cool casts were never
 // corrected (2026-12-09, owner's Sony clips with synthetic 4000K/9500K casts: error 84 -> 84; this: 84 -> ~30).
-function neutralMean(px){
+// gate: skip pixels whose relative spread (max-min)/max is above it (low-chroma pixels only). Returns the share kept as m[4].
+function neutralMean(px, gate = 9){
   const P = 4; let r = 0, g = 0, b = 0, n = 0, r2 = 0, g2 = 0, b2 = 0, n2 = 0;
   for(let i=0; i<px.length; i+=4){ const R = Math.pow(clamp(px[i],0,1),2.4), G = Math.pow(clamp(px[i+1],0,1),2.4), B = Math.pow(clamp(px[i+2],0,1),2.4);
     const mx = Math.max(R,G,B), y = .2126*R+.7152*G+.0722*B; if(y < .005 || mx > .95) continue;
+    if(mx > 0 && (mx - Math.min(R,G,B))/mx > gate) continue;
     const sk = skinWeight(skinHue([px[i], px[i+1], px[i+2]])) > .05; r += R**P; g += G**P; b += B**P; n++;
     if(!sk){ r2 += R**P; g2 += G**P; b2 += B**P; n2++; } }
-  if(!n) return [1, 1, 1, 1];
+  if(!n) return [1, 1, 1, 1, 0];
   // skin is not grey, so leave it out; unless most of the frame reads as skin, which is what a warm cast looks like
   if(n2 > .5*n){ r = r2; g = g2; b = b2; n = n2; }
-  [r, g, b] = [r, g, b].map(v => Math.pow(v/n, 1/P)); return [r, g, b, .2126*r+.7152*g+.0722*b];
+  const kept = n / (px.length/4); [r, g, b] = [r, g, b].map(v => Math.pow(v/n, 1/P)); return [r, g, b, .2126*r+.7152*g+.0722*b, kept];
 }
 // The one skin metric: hue angle in BT.709 Y'CbCr of the display-encoded colour (0 = +Cb, counter-clockwise),
 // against the 123 degree skin line. offset > 0: too yellow/green, < 0: too pink/red.
