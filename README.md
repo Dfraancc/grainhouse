@@ -5,6 +5,7 @@
 <a href="https://github.com/Dfraancc/grainhouse/releases/latest"><img src="https://img.shields.io/github/v/release/Dfraancc/grainhouse?label=download&color=d4a24c" alt="Download"></a>
 <img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon%20%2B%20Intel-555" alt="macOS 13+, Apple Silicon and Intel">
 <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-555" alt="Windows 10/11 x64">
+<a href="https://github.com/Dfraancc/grainhouse/actions/workflows/macos.yml"><img src="https://github.com/Dfraancc/grainhouse/actions/workflows/macos.yml/badge.svg" alt="macOS build and tests"></a>
 <a href="https://github.com/Dfraancc/grainhouse/actions/workflows/windows.yml"><img src="https://github.com/Dfraancc/grainhouse/actions/workflows/windows.yml/badge.svg" alt="Windows build"></a>
 <img src="https://img.shields.io/badge/DaVinci%20Resolve-OFX%20node-555" alt="Resolve OFX node">
 </p>
