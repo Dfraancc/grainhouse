@@ -200,6 +200,20 @@ BP blurParams(int w, int h, float sigma, bool alongX) { // as blurAxis: tap spac
 }
 
 namespace gh {
+bool metalReadback(void *cqv, void *bv, size_t rowBytes, int w, int h, std::vector<float> &out) {
+    Dev *D = dev(); if (!D || w <= 0 || h <= 0 || rowBytes < (size_t)w * 16) return false;
+    @autoreleasepool {
+        id<MTLBuffer> b = (__bridge id<MTLBuffer>)bv;
+        id<MTLCommandQueue> cq = cqv ? (__bridge id<MTLCommandQueue>)cqv : [D->dev newCommandQueue];
+        size_t bytes = rowBytes * h; id<MTLBuffer> t = [D->dev newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+        id<MTLCommandBuffer> cb = [cq commandBuffer]; id<MTLBlitCommandEncoder> e = [cb blitCommandEncoder];
+        [e copyFromBuffer:b sourceOffset:0 toBuffer:t destinationOffset:0 size:bytes]; [e endEncoding]; [cb commit]; [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) return false;
+        out.resize((size_t)w * h * 4); const char *s = (const char *)t.contents;
+        for (int y = 0; y < h; y++) std::memcpy(&out[(size_t)y * w * 4], s + y * rowBytes, (size_t)w * 16);
+    }
+    return true;
+}
 bool metalAvailable() { return dev() != nullptr; }
 void *metalNewBuffer(size_t bytes) { Dev *d = dev(); if (!d) return nullptr; return (void *)CFBridgingRetain([d->dev newBufferWithLength:bytes options:MTLResourceStorageModeShared]); }
 float *metalContents(void *b) { return (float *)((__bridge id<MTLBuffer>)b).contents; }

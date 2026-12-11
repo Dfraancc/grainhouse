@@ -92,7 +92,7 @@ static void killEditor(Proc &p, long appPid) { if (appPid > 1) kill((pid_t)appPi
 static void closeProc(Proc &) {}
 #endif
 
-struct Frame { int w = 0, h = 0; std::vector<uint16_t> rgb; }; // half floats, bottom row first like OFX
+using gh::Frame;
 
 struct Lut { int N = 0; std::vector<float> data; uint64_t id = 0; }; // id: new for every decoded LUT, so the GPU copy is reused until it changes
 
@@ -104,21 +104,7 @@ static std::string readFile(const fs::path &p) {
 // Box-downscales an RGBA float OFX image into half-float RGB.
 static Frame grab(OFX::Image &img) {
     OfxRectI b = img.getBounds();
-    int W = b.x2 - b.x1, H = b.y2 - b.y1, s = std::max(1, (W + kMaxFrameWidth - 1) / kMaxFrameWidth);
-    Frame f; f.w = W / s; f.h = H / s;
-    if (f.w <= 0 || f.h <= 0) return Frame();
-    f.rgb.resize((size_t)f.w * f.h * 3);
-    for (int y = 0; y < f.h; y++)
-        for (int x = 0; x < f.w; x++) {
-            float acc[3] = {0, 0, 0};
-            for (int dy = 0; dy < s; dy++) {
-                const float *p = (const float *)img.getPixelAddress(b.x1 + x * s, b.y1 + y * s + dy);
-                for (int dx = 0; p && dx < s; dx++, p += 4)
-                    for (int k = 0; k < 3; k++) acc[k] += p[k];
-            }
-            for (int k = 0; k < 3; k++) f.rgb[((size_t)y * f.w + x) * 3 + k] = gh::toHalf(acc[k] / (s * s));
-        }
-    return f;
+    return gh::grabFrame(b.x2 - b.x1, b.y2 - b.y1, kMaxFrameWidth, [&](int y) { return (const float *)img.getPixelAddress(b.x1, b.y1 + y); });
 }
 
 class GrainhousePlugin : public OFX::ImageEffect {
@@ -167,6 +153,11 @@ public:
         if (W <= 0 || H <= 0) return;
         int sr = src->getRowBytes(), dr = dst->getRowBytes();
         if (sr <= 0 || dr <= 0 || !src->getPixelData() || !dst->getPixelData()) OFX::throwSuiteStatusException(kOfxStatErrImageFormat);
+        { std::lock_guard<std::mutex> lock(m_); // the button asked for a frame: read this one back from the GPU, once
+          if (wantFrame_) { std::vector<float> px; // whole input image, as the CPU path grabs it
+              int bw = sb.x2 - sb.x1, bh = sb.y2 - sb.y1;
+              if (gh::metalReadback(args.pMetalCmdQ, src->getPixelData(), (size_t)sr, bw, bh, px)) {
+                  cache_ = gh::grabFrame(bw, bh, kMaxFrameWidth, [&](int y) { return px.data() + (size_t)y * bw * 4; }); wantFrame_ = false; } } }
         auto lut = currentLut();
         float amt = (float)amount_->getValueAtTime(args.time);
         gh::Fx fx;

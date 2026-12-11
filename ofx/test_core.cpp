@@ -230,6 +230,27 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
 }
 
 // ms per frame at 1080p and UHD (all effects on, 65^3 identity LUT); not run by build.sh: ./test_core bench x
+#ifdef GH_METAL
+// "Open full editor" on the Metal path reads the frame back from the GPU: it must equal what the CPU path grabs (padded rows, scaled down).
+static int handoffCheck() {
+    if (!gh::metalAvailable()) { printf("skip  Metal hand-off frame: no Metal device\n"); return 0; }
+    int bad = 0;
+    for (auto [W, H, maxW] : {std::tuple{256, 144, 2048}, std::tuple{301, 97, 100}}) {
+        size_t rowB = ((size_t)W * 16 + 63) / 64 * 64 + 64; // padded rows, as a host may give
+        void *buf = gh::metalNewBuffer(rowB * H); float *g = gh::metalContents(buf);
+        for (size_t i = 0; i < rowB * H / 4; i++) g[i] = std::fmod(i * .37f, 1.7f) - .3f;
+        auto cpuRow = [&](int y) { return (const float *)((const char *)g + y * rowB); };
+        gh::Frame a = gh::grabFrame(W, H, maxW, cpuRow), b;
+        std::vector<float> px;
+        if (gh::metalReadback(nullptr, buf, rowB, W, H, px)) b = gh::grabFrame(W, H, maxW, [&](int y) { return px.data() + (size_t)y * W * 4; });
+        bool same = a.w > 0 && a.w == b.w && a.h == b.h && a.rgb == b.rgb; bad += !same;
+        printf("%s  Metal hand-off frame = CPU hand-off frame (%dx%d -> %dx%d, rows padded to %zu bytes)\n", same ? "ok  " : "FAIL", W, H, a.w, a.h, rowB);
+        gh::metalRelease(buf);
+    }
+    return bad;
+}
+#endif
+
 static int bench() {
     const int N = 65;
     std::vector<float> lut((size_t)N * N * N * 3);
@@ -306,5 +327,9 @@ int main(int argc, char **argv) {
     }
     double mean = sum / e.size();
     printf("%s  Resolve hand-off: %d^3 LUT, %zu probe colours, mean error %.2e, max %.2e\n", mean < 5e-3 ? "ok  " : "FAIL", N, e.size() / 3, mean, mx);
-    return (mean < 5e-3 ? 0 : 1) | effectsCheck(dir, probe, grade, N, lut);
+    int hand = 0;
+#ifdef GH_METAL
+    hand = handoffCheck();
+#endif
+    return (mean < 5e-3 ? 0 : 1) | effectsCheck(dir, probe, grade, N, lut) | hand;
 }

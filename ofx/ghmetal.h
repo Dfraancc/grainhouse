@@ -12,6 +12,9 @@ bool metalAvailable();
 // lutId changes whenever lut changes, so the device copy of the LUT is reused between frames.
 bool metalRender(void *cq, void *srcBuf, size_t srcOff, size_t srcRow, void *dstBuf, size_t dstOff, size_t dstRow, int w, int h,
                  const float *lut, int N, uint64_t lutId, const Fx &fx, float amount, float seed, MetalStats *st = nullptr);
+// Reads a w x h RGBA float image (rows rowBytes apart, from the start of the buffer) back to the CPU: a blit to a shared buffer on
+// the host's queue. Only for the hand-off frame, on request.
+bool metalReadback(void *cq, void *buf, size_t rowBytes, int w, int h, std::vector<float> &out);
 // Test helpers: shared (CPU-visible) buffers on the default device.
 void *metalNewBuffer(size_t bytes);
 float *metalContents(void *buf);
