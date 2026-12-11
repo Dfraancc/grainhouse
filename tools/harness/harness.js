@@ -110,6 +110,8 @@ async function setupPortrait(prefix, vn){
 // Source to target: skin level, then white balance (skin hue + grey ratios), then skin rotation onto the target hue.
 let GREY_ROT = false, GREY_W = 1000, MATCH_GRID = [-.3,-.15,0,.15,.3]; // weight of grey-ratio error against skin degrees in the WB grid (cost = deg^2 + (W*ratio)^2)
 function matchTo(T, rec){
+  // No skin in the reference: app matchTo takes the grey path, so no skin rotation. Without this guard a null hue pulls skin to 0 deg.
+  if(T.hue == null) return;
   for(let it = 0; it < 4; it++){ const s = skinStats(scopeNow()); if(!s) break;
     S.exp = clamp(S.exp + .8*Math.log2(Math.pow(T.ire/100, 2.4)/Math.pow(clamp(s.ire/100, 1e-3, 1), 2.4)), -3, 3); }
   const t0 = S.temp, i0 = S.tint; let best = null;
@@ -140,7 +142,7 @@ export async function matchPairs(pairs){ const out = [];
     await setupPortrait(...ref); preSkin(); const T0 = stats();
     await setupPortrait(...src); preSkin(); const before = stats();
     const rec = {}; matchTo({hue: T0.hue, ire: T0.ire, rg: LOW_ON ? T0.rgLow : T0.rg}, rec); const after = stats();
-    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), wb: rec.wb ? pairDiff(rec.wb, T0) : null, after: pairDiff(after, T0), skinRot: +S.skinRot.toFixed(1)}); }
+    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), wb: rec.wb ? pairDiff(rec.wb, T0) : null, after: pairDiff(after, T0), skinRot: +S.skinRot.toFixed(1), refHue: T0.hue == null ? null : +T0.hue.toFixed(1), srcHue: before.hue == null ? null : +before.hue.toFixed(1), srcHueWB: rec.wb && rec.wb.hue != null ? +rec.wb.hue.toFixed(1) : null, refIre: T0.ire == null ? null : +T0.ire.toFixed(1), srcIre: before.ire == null ? null : +before.ire.toFixed(1)}); }
   return out; }
 // autoGrade over the portrait set (no file name, so the log heuristic decides): profile, summary and output metrics.
 export async function runGrade(variants = Object.keys(VARIANTS)){
@@ -158,4 +160,4 @@ export async function runGrade(variants = Object.keys(VARIANTS)){
   }
   return rows;
 }
-window.GH = {run, score, VARIANTS, matchPairs, runGrade, setGreyW: w => { GREY_W = w; }, setGreyRot: b => { GREY_ROT = b; }, setGrid: g => { MATCH_GRID = g; }, setLow: b => { LOW_ON = b; }};
+window.GH = {run, score, VARIANTS, matchPairs, runGrade, setGreyW: w => { GREY_W = w; }, setGreyRot: b => { GREY_ROT = b; }, setGrid: g => { MATCH_GRID = g; }, setLow: b => { LOW_ON = b; }, setupPortrait, preSkin, stats};
