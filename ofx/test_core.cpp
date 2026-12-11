@@ -8,6 +8,20 @@
 #include <fstream>
 #include <string>
 #include "gheffects.h"
+#ifdef GH_METAL
+#include "ghmetal.h"
+// One frame through the Metal kernels on shared buffers; false when there is no Metal device.
+static bool metalRun(const std::vector<float> &rgba, int W, int H, const float *lut, int N, const gh::Fx &f, float seed, std::vector<float> &out, double *gpuMs = nullptr) {
+    if (!gh::metalAvailable()) return false;
+    size_t bytes = rgba.size() * 4; void *a = gh::metalNewBuffer(bytes), *b = gh::metalNewBuffer(bytes);
+    std::memcpy(gh::metalContents(a), rgba.data(), bytes);
+    gh::MetalStats st; bool ok = gh::metalRender(nullptr, a, 0, (size_t)W * 16, b, 0, (size_t)W * 16, W, H, lut, N, (uint64_t)(uintptr_t)lut, f, 1.f, seed, &st);
+    out.assign(gh::metalContents(b), gh::metalContents(b) + rgba.size());
+    if (gpuMs) *gpuMs = st.gpuMs;
+    gh::metalRelease(a); gh::metalRelease(b);
+    return ok;
+}
+#endif
 
 static std::string slurp(const std::string &p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); }
 
@@ -153,6 +167,17 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
         gh::renderFx(rgba.data(), (ptrdiff_t)W * 4, out.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, f, 1.f, seed[0], &tm);
         for (size_t i = 0; i < (size_t)W * H; i++) for (int k = 0; k < 3; k++) rgb[i * 3 + k] = out[i * 4 + k];
         double d = rms(rgb, r), size_ = rms(r, base);
+#ifdef GH_METAL
+        { // the Metal kernels must give what the CPU path gives (float GPU maths: 1e-4)
+            std::vector<float> om;
+            if (!metalRun(rgba, W, H, lut.data(), N, f, seed[0], om)) printf("skip  Metal vs CPU (input %d) %-5s: no Metal device\n", all.input, c.name);
+            else {
+                double mx = 0, sum = 0; for (size_t i = 0; i < om.size(); i++) { double dd = std::fabs(om[i] - out[i]); mx = std::max(mx, dd); sum += dd; }
+                bool same = mx <= 1e-4; bad += !same;
+                printf("%s  Metal = CPU path (input %d) %-5s: max |diff| %.2e, mean %.2e (limit 1e-04)\n", same ? "ok  " : "FAIL", all.input, c.name, mx, sum / om.size());
+            }
+        }
+#endif
         { // the optimised pass must give what the scalar reference gives (issue #10): max abs difference per effect set, both Rec.709 and camera input
             std::vector<float> o2(rgba.size()); ref::renderFxRef(rgba.data(), (ptrdiff_t)W * 4, o2.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, f, 1.f, seed[0]);
             double mx = 0; for (size_t i = 0; i < out.size(); i++) mx = std::max(mx, (double)std::fabs(out[i] - o2[i]));
@@ -223,6 +248,12 @@ static int bench() {
                 best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
                 cpu = std::min(cpu, 1000.0 * (std::clock() - c0) / CLOCKS_PER_SEC); }
             printf("%dx%d %-16s %7.1f ms/frame  cpu %6.0f ms  (glow build %.1f, pixel pass %.1f)  threads %u\n", W, H, r.n, best, cpu, tm.glowMs, tm.passMs, std::thread::hardware_concurrency());
+#ifdef GH_METAL
+            { std::vector<float> om; double g = 1e9, wall = 1e9; for (int k = 0; k < 5; k++) { double gm = 0; auto t0 = std::chrono::steady_clock::now();
+                  if (!metalRun(src, W, H, lut.data(), N, r.fx, 1, om, &gm)) { g = -1; break; }
+                  wall = std::min(wall, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()); g = std::min(g, gm); }
+              if (g >= 0) printf("%dx%d %-16s Metal GPU %6.2f ms  (wall with buffer copies %.1f ms)\n", W, H, r.n, g, wall); }
+#endif
         }
     }
     return 0;
