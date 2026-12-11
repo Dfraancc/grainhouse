@@ -35,6 +35,93 @@ static float fromHalf(uint16_t h) {
 static int fail(const char *m) { fprintf(stderr, "FAIL  %s\n", m); return 1; }
 
 // The node's grain / halation / bloom against what the app renders for the same grade (same frame, seed 7, float readback).
+// Reference for the optimised renderFx in gheffects.h: the scalar, table-based pixel pass as it was before the speed-up (PR for issue #10).
+namespace ref {
+using namespace gh;
+inline void upRowRef(const Img &im, const Axis &ax, int y0, int y1, float fy, int w, float *o) { // interleaved, 3 floats per pixel
+    const float *r0 = im.d.data() + (size_t)y0 * im.w * 3, *r1 = im.d.data() + (size_t)y1 * im.w * 3;
+    for (int x = 0; x < w; x++) { float fx = ax.f[x]; const float *a = r0 + ax.i0[x] * 3, *b = r0 + ax.i1[x] * 3, *c = r1 + ax.i0[x] * 3, *d = r1 + ax.i1[x] * 3;
+        for (int k = 0; k < 3; k++) o[x * 3 + k] = (a[k] + (b[k] - a[k]) * fx) * (1 - fy) + (c[k] + (d[k] - c[k]) * fx) * fy; }
+}
+
+
+// One frame: src RGBA float rows (stride in floats, bottom row first), dst the same. lut may be null (identity).
+// seed: frame time, so the pattern changes every frame; 0 is a still.
+inline void renderFxRef(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t dStride, int w, int h, const float *lut, int N,
+                     const Fx &fx, float amount, float seed, Timing *tm = nullptr) {
+    using clk = std::chrono::steady_clock;
+    auto t0 = clk::now();
+    Glow g;
+    bool glow = fx.glow();
+    if (glow) buildGlow(src, sStride, w, h, fx, g);
+    auto t1 = clk::now();
+    float k = std::exp2(fx.exp), halS[3] = {.2f * fx.hal, .06f * fx.hal, 0.f}, um = kGateMM[fx.fmt] * 1000.f / w;
+    float gPx[3] = {std::max(13 * fx.grainSize / um, .05f), std::max(13 * fx.grainSize / um, .05f), std::max(26 * fx.grainSize / um, .05f)};
+    auto fr = [](float x) { return x - std::floor(x); };
+    float sdx = fr(seed * .1234f) * 997.f, sdy = fr(seed * .4321f) * 661.f;
+    Axis axH(glow && fx.hal > 0 ? w : 1, std::max(1, g.H.w)), axB(glow && fx.bloom > 0 ? w : 1, std::max(1, g.B.w));
+    const float *sdt = sqrtDensityTable().data(), ninv[3] = {1 / std::sqrt(1 + 1 / (gPx[0] * gPx[0])), 1 / std::sqrt(1 + 1 / (gPx[1] * gPx[1])), 1 / std::sqrt(1 + 1 / (gPx[2] * gPx[2]))};
+    parallelRows(0, h, [&](int y0, int y1) {
+        std::vector<float> vgv(fx.vig > 0 ? (size_t)w : 0), nzv(fx.grain > 0 ? (size_t)4 * w : 0), hrow(glow && fx.hal > 0 ? (size_t)w * 3 : 0), brow(glow && fx.bloom > 0 ? (size_t)w * 3 : 0);
+        auto mixGlow = [&](float *l, int x) { // energy-preserving: flat areas stay the same
+            if (fx.hal > 0) { const float *a = &hrow[x * 3]; for (int c = 0; c < 3; c++) l[c] = (l[c] + halS[c] * a[c]) / (1 + halS[c]); }
+            if (fx.bloom > 0) { const float *bl = &brow[x * 3]; for (int c = 0; c < 3; c++) l[c] += (bl[c] - l[c]) * fx.bloom * .15f; }
+        };
+        float *nz[4] = {nzv.data(), nzv.data() + w, nzv.data() + 2 * (size_t)w, nzv.data() + 3 * (size_t)w};
+        for (int y = y0; y < y1; y++) {
+            const float *s = src + y * sStride; float *d = dst + y * dStride;
+            if (glow) { // glow images sampled at this row, once per row
+                float v = (y + .5f) / h;
+                if (fx.hal > 0) { float t = v * g.H.h - .5f, fl = std::floor(t); upRowRef(g.H, axH, std::min(std::max((int)fl, 0), g.H.h - 1), std::min(std::max((int)fl + 1, 0), g.H.h - 1), t - fl, w, hrow.data()); }
+                if (fx.bloom > 0) { float t = v * g.B.h - .5f, fl = std::floor(t); upRowRef(g.B, axB, std::min(std::max((int)fl, 0), g.B.h - 1), std::min(std::max((int)fl + 1, 0), g.B.h - 1), t - fl, w, brow.data()); }
+            }
+            if (fx.vig > 0) { // vignette gain of this row: mix(1, smoothstep(1.1, .25, distance from centre), vig), aspect-correct
+                float qy = (y + .5f) / h - .5f, asp = (float)w / h;
+                for (int x = 0; x < w; x++) { float qx = ((x + .5f) / w - .5f) * asp;
+                    vgv[x] = 1 + (smooth(1.1f, .25f, std::sqrt(qx * qx + qy * qy)) - 1) * fx.vig; }
+            }
+            if (fx.grain > 0) { // the four noise fields of this row, one simple loop each so the compiler can vectorise them
+                float py = y + .5f;
+                for (int x = 0; x < w; x++) nz[0][x] = grainN((x + .5f) / gPx[0] + sdx, py / gPx[0] + sdy);
+                for (int x = 0; x < w; x++) nz[1][x] = grainN((x + .5f) / gPx[1] + sdx + 311.7f, py / gPx[1] + sdy + 71.3f);
+                for (int x = 0; x < w; x++) nz[2][x] = grainN((x + .5f) / gPx[2] + sdx + 57.1f, py / gPx[2] + sdy + 577.3f);
+                for (int x = 0; x < w; x++) nz[3][x] = grainN((x + .5f) / gPx[1] + sdx + 901.3f, py / gPx[1] + sdy + 13.7f);
+            }
+            for (int x = 0; x < w; x++, s += 4, d += 4) {
+                float in[3] = {s[0], s[1], s[2]}, o[3];
+                if (glow) {
+                    float l[3];
+                    toLin3(fx, in, l);
+                    for (int c = 0; c < 3; c++) l[c] *= k;
+                    mixGlow(l, x);
+                    for (int c = 0; c < 3; c++) l[c] /= k;
+                    float back[3];
+                    fromLin3(fx, l, back);
+                    in[0] = back[0]; in[1] = back[1]; in[2] = back[2];
+                }
+                if (lut) applyLutExt(lut, N, in, o, fx.extSlope); else { o[0] = in[0]; o[1] = in[1]; o[2] = in[2]; }
+                if (fx.vig > 0) for (int c = 0; c < 3; c++) o[c] *= vgv[x];
+                if (fx.grain > 0) { // grain in negative density, on a lattice in um of the film format
+                    float cl[3], nn[3] = {nz[0][x], nz[1][x], nz[2][x]}, sh = nz[3][x];
+                    for (int c = 0; c < 3; c++) { nn[c] = (.7f * nn[c] + .3f * sh) * ninv[c]; cl[c] = std::min(std::max(o[c], 0.f), 1.f); }
+                    float yl = .2126f * cl[0] + .7152f * cl[1] + .0722f * cl[2], roll = 1 - .7f * smooth(.7f, 1.f, yl);
+                    static const float amp[3] = {1.f, 1.f, 1.4f};
+                    for (int c = 0; c < 3; c++) {
+                        float f = cl[c] * 8192.f, i0 = std::min(std::floor(f), 8191.f), sd = sdt[(int)i0] + (sdt[(int)i0 + 1] - sdt[(int)i0]) * (f - i0);
+                        float sg = fx.grain * .28f * amp[c] * sd * roll;
+                        o[c] = cl[c] * fexp2(sg * nn[c] * (3.3219f / .6f / 2.4f)); // pow(l * exp2(a), 1/2.4) = cl * exp2(a / 2.4)
+                    }
+                }
+                for (int c = 0; c < 3; c++) d[c] = s[c] + (std::min(std::max(o[c], 0.f), 1.f) - s[c]) * amount;
+                d[3] = s[3];
+            }
+        }
+    });
+    (void)tm; if (0) { auto t2 = clk::now(); tm->glowMs = std::chrono::duration<double, std::milli>(t1 - t0).count(); tm->passMs = std::chrono::duration<double, std::milli>(t2 - t1).count(); }
+}
+
+} // namespace ref
+
 // Per effect: RMS of node - app, next to the RMS size of the effect itself (app with the effect - app without).
 static int effectsCheck(const std::string &dir, const std::string &probe, const std::string &grade, int N, const std::vector<float> &lut) {
     std::string fr = slurp(dir + "/frame.bin");
@@ -66,6 +153,12 @@ static int effectsCheck(const std::string &dir, const std::string &probe, const 
         gh::renderFx(rgba.data(), (ptrdiff_t)W * 4, out.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, f, 1.f, seed[0], &tm);
         for (size_t i = 0; i < (size_t)W * H; i++) for (int k = 0; k < 3; k++) rgb[i * 3 + k] = out[i * 4 + k];
         double d = rms(rgb, r), size_ = rms(r, base);
+        { // the optimised pass must give what the scalar reference gives (issue #10): max abs difference per effect set, both Rec.709 and camera input
+            std::vector<float> o2(rgba.size()); ref::renderFxRef(rgba.data(), (ptrdiff_t)W * 4, o2.data(), (ptrdiff_t)W * 4, W, H, lut.data(), N, f, 1.f, seed[0]);
+            double mx = 0; for (size_t i = 0; i < out.size(); i++) mx = std::max(mx, (double)std::fabs(out[i] - o2[i]));
+            bool same = mx <= 1e-5; bad += !same;
+            printf("%s  optimised pass = scalar reference (input %d) %-5s: max |diff| %.2e (limit 1e-05)\n", same ? "ok  " : "FAIL", all.input, c.name, mx);
+        }
         bool ok = d < c.tol && (!strcmp(c.name, "base") || size_ > 2e-3); // an effect too faint to see would pass anything
         bad += !ok;
         printf("%s  film effects (input %d) %-5s: node vs app RMS %.2e (limit %.0e), effect size %.2e\n", ok ? "ok  " : "FAIL", all.input, c.name, d, c.tol, size_);

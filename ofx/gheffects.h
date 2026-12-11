@@ -313,11 +313,35 @@ inline const std::vector<float> &sqrtDensityTable() {
 struct Axis { std::vector<int> i0, i1; std::vector<float> f;
     Axis(int out, int in) : i0(out), i1(out), f(out) { for (int x = 0; x < out; x++) { float t = (x + .5f) / out * in - .5f, fl = std::floor(t);
         f[x] = t - fl; i0[x] = std::min(std::max((int)fl, 0), in - 1); i1[x] = std::min(std::max((int)fl + 1, 0), in - 1); } } };
-inline void upRow(const Img &im, const Axis &ax, int y0, int y1, float fy, int w, float *o) { // one output row, 3 floats per pixel
+inline void upRow(const Img &im, const Axis &ax, int y0, int y1, float fy, int w, float *o) { // one output row, planar: o[k * w + x]
     const float *r0 = im.d.data() + (size_t)y0 * im.w * 3, *r1 = im.d.data() + (size_t)y1 * im.w * 3;
     for (int x = 0; x < w; x++) { float fx = ax.f[x]; const float *a = r0 + ax.i0[x] * 3, *b = r0 + ax.i1[x] * 3, *c = r1 + ax.i0[x] * 3, *d = r1 + ax.i1[x] * 3;
-        for (int k = 0; k < 3; k++) o[x * 3 + k] = (a[k] + (b[k] - a[k]) * fx) * (1 - fy) + (c[k] + (d[k] - c[k]) * fx) * fy; }
+        for (int k = 0; k < 3; k++) o[(size_t)k * w + x] = (a[k] + (b[k] - a[k]) * fx) * (1 - fy) + (c[k] + (d[k] - c[k]) * fx) * fy; }
 }
+
+// Branch-free, table-free log2 / exp2 (Cephes minimax, relative error ~1e-7): the compiler vectorises loops made of these,
+// which the table versions above (gathers) block. x must be > 0 and normal for plog2; plexp2 clamps its input to +-126.
+inline float plog2(float x) {
+    uint32_t b; std::memcpy(&b, &x, 4);
+    float e = (float)((int)(b >> 23) - 127), m; uint32_t mb = (b & 0x7fffffu) | 0x3f800000u; std::memcpy(&m, &mb, 4); // m in [1, 2)
+    bool hi = m > 1.41421356f; m = hi ? m * .5f : m; e += hi ? 1.f : 0.f;
+    float t = m - 1.f, p = 7.0376836292E-2f;
+    p = p * t - 1.1514610310E-1f; p = p * t + 1.1676998740E-1f; p = p * t - 1.2420140846E-1f; p = p * t + 1.4249322787E-1f;
+    p = p * t - 1.6668057665E-1f; p = p * t + 2.0000714765E-1f; p = p * t - 2.4999993993E-1f; p = p * t + 3.3333331174E-1f;
+    float t2 = t * t, ln = t + (t2 * t * p - .5f * t2);
+    return e + ln * 1.44269504089f;
+}
+inline float plexp2(float y) {
+    y = std::min(std::max(y, -126.f), 126.f);
+    float fl = std::floor(y), z = y - fl;
+    float p = 1.535336188319500E-4f;
+    p = p * z + 1.339887440266574E-3f; p = p * z + 9.618437357674640E-3f; p = p * z + 5.550332471162809E-2f;
+    p = p * z + 2.402264791363012E-1f; p = p * z + 6.931472028550421E-1f; p = p * z + 1.f;
+    uint32_t eb = (uint32_t)((int)fl + 127) << 23; float sc; std::memcpy(&sc, &eb, 4);
+    return p * sc;
+}
+inline float plinG(float c) { return c > 0.f ? plexp2(2.4f * plog2(std::max(c, 1e-30f))) : 0.f; }        // gamma 2.4 to linear
+inline float pdecG(float l) { return l > 0.f ? plexp2(plog2(std::max(l, 1e-30f)) * (1 / 2.4f)) : 0.f; } // and back
 
 // applyLut clamps its input to 1. Glow can lift a pixel past that: continue each overshooting channel along the slope of the last LUT cell.
 inline void applyLutExt(const float *lut, int N, const float in[3], float out[3], float slope) {
@@ -352,13 +376,12 @@ inline void renderFx(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t 
     float sdx = fr(seed * .1234f) * 997.f, sdy = fr(seed * .4321f) * 661.f;
     Axis axH(glow && fx.hal > 0 ? w : 1, std::max(1, g.H.w)), axB(glow && fx.bloom > 0 ? w : 1, std::max(1, g.B.w));
     const float *sdt = sqrtDensityTable().data(), ninv[3] = {1 / std::sqrt(1 + 1 / (gPx[0] * gPx[0])), 1 / std::sqrt(1 + 1 / (gPx[1] * gPx[1])), 1 / std::sqrt(1 + 1 / (gPx[2] * gPx[2]))};
+    const bool rec709 = fx.input == 0 || !fx.dec; // gamma 2.4 path: table-free and vectorised; camera log decodes through tables per pixel
     parallelRows(0, h, [&](int y0, int y1) {
-        std::vector<float> vgv(fx.vig > 0 ? (size_t)w : 0), nzv(fx.grain > 0 ? (size_t)4 * w : 0), hrow(glow && fx.hal > 0 ? (size_t)w * 3 : 0), brow(glow && fx.bloom > 0 ? (size_t)w * 3 : 0);
-        auto mixGlow = [&](float *l, int x) { // energy-preserving: flat areas stay the same
-            if (fx.hal > 0) { const float *a = &hrow[x * 3]; for (int c = 0; c < 3; c++) l[c] = (l[c] + halS[c] * a[c]) / (1 + halS[c]); }
-            if (fx.bloom > 0) { const float *bl = &brow[x * 3]; for (int c = 0; c < 3; c++) l[c] += (bl[c] - l[c]) * fx.bloom * .15f; }
-        };
-        float *nz[4] = {nzv.data(), nzv.data() + w, nzv.data() + 2 * (size_t)w, nzv.data() + 3 * (size_t)w};
+        const size_t W = (size_t)w;
+        std::vector<float> P(3 * W), Q(3 * W), L(glow ? 3 * W : 0), vgv(fx.vig > 0 ? W : 0), nzv(fx.grain > 0 ? 4 * W : 0), hrow(glow && fx.hal > 0 ? 3 * W : 0), brow(glow && fx.bloom > 0 ? 3 * W : 0);
+        float *nz[4] = {nzv.data(), nzv.data() + W, nzv.data() + 2 * W, nzv.data() + 3 * W};
+        float *p0 = P.data(), *p1 = p0 + W, *p2 = p1 + W, *q0 = Q.data(), *q1 = q0 + W, *q2 = q1 + W;
         for (int y = y0; y < y1; y++) {
             const float *s = src + y * sStride; float *d = dst + y * dStride;
             if (glow) { // glow images sampled at this row, once per row
@@ -378,33 +401,45 @@ inline void renderFx(const float *src, ptrdiff_t sStride, float *dst, ptrdiff_t 
                 for (int x = 0; x < w; x++) nz[2][x] = grainN((x + .5f) / gPx[2] + sdx + 57.1f, py / gPx[2] + sdy + 577.3f);
                 for (int x = 0; x < w; x++) nz[3][x] = grainN((x + .5f) / gPx[1] + sdx + 901.3f, py / gPx[1] + sdy + 13.7f);
             }
-            for (int x = 0; x < w; x++, s += 4, d += 4) {
-                float in[3] = {s[0], s[1], s[2]}, o[3];
-                if (glow) {
-                    float l[3];
-                    toLin3(fx, in, l);
-                    for (int c = 0; c < 3; c++) l[c] *= k;
-                    mixGlow(l, x);
-                    for (int c = 0; c < 3; c++) l[c] /= k;
-                    float back[3];
-                    fromLin3(fx, l, back);
-                    in[0] = back[0]; in[1] = back[1]; in[2] = back[2];
-                }
-                if (lut) applyLutExt(lut, N, in, o, fx.extSlope); else { o[0] = in[0]; o[1] = in[1]; o[2] = in[2]; }
-                if (fx.vig > 0) for (int c = 0; c < 3; c++) o[c] *= vgv[x];
-                if (fx.grain > 0) { // grain in negative density, on a lattice in um of the film format
-                    float cl[3], nn[3] = {nz[0][x], nz[1][x], nz[2][x]}, sh = nz[3][x];
-                    for (int c = 0; c < 3; c++) { nn[c] = (.7f * nn[c] + .3f * sh) * ninv[c]; cl[c] = std::min(std::max(o[c], 0.f), 1.f); }
-                    float yl = .2126f * cl[0] + .7152f * cl[1] + .0722f * cl[2], roll = 1 - .7f * smooth(.7f, 1.f, yl);
-                    static const float amp[3] = {1.f, 1.f, 1.4f};
-                    for (int c = 0; c < 3; c++) {
-                        float f = cl[c] * 8192.f, i0 = std::min(std::floor(f), 8191.f), sd = sdt[(int)i0] + (sdt[(int)i0 + 1] - sdt[(int)i0]) * (f - i0);
-                        float sg = fx.grain * .28f * amp[c] * sd * roll;
-                        o[c] = cl[c] * fexp2(sg * nn[c] * (3.3219f / .6f / 2.4f)); // pow(l * exp2(a), 1/2.4) = cl * exp2(a / 2.4)
+            for (int x = 0; x < w; x++) { p0[x] = s[4 * (size_t)x]; p1[x] = s[4 * (size_t)x + 1]; p2[x] = s[4 * (size_t)x + 2]; }
+            if (glow) { // halation and bloom in scene linear light: energy-preserving, flat areas stay the same
+                float *lc[3] = {L.data(), L.data() + W, L.data() + 2 * W}, *pc[3] = {p0, p1, p2};
+                if (rec709) for (int c = 0; c < 3; c++) for (int x = 0; x < w; x++) lc[c][x] = plinG(pc[c][x]);
+                else for (int x = 0; x < w; x++) { float in[3] = {p0[x], p1[x], p2[x]}, l[3]; toLin3(fx, in, l); lc[0][x] = l[0]; lc[1][x] = l[1]; lc[2][x] = l[2]; }
+                for (int c = 0; c < 3; c++) {
+                    float *l = lc[c]; const float *hr = hrow.empty() ? nullptr : &hrow[c * W], *br = brow.empty() ? nullptr : &brow[c * W], hs = halS[c], bk = fx.bloom * .15f;
+                    for (int x = 0; x < w; x++) {
+                        float v = l[x] * k;
+                        if (hr) v = (v + hs * hr[x]) / (1 + hs);
+                        if (br) v += (br[x] - v) * bk;
+                        l[x] = v / k;
                     }
                 }
-                for (int c = 0; c < 3; c++) d[c] = s[c] + (std::min(std::max(o[c], 0.f), 1.f) - s[c]) * amount;
-                d[3] = s[3];
+                if (rec709) for (int c = 0; c < 3; c++) for (int x = 0; x < w; x++) pc[c][x] = pdecG(lc[c][x]);
+                else for (int x = 0; x < w; x++) { float l[3] = {lc[0][x], lc[1][x], lc[2][x]}, back[3]; fromLin3(fx, l, back); p0[x] = back[0]; p1[x] = back[1]; p2[x] = back[2]; }
+            }
+            if (lut) for (int x = 0; x < w; x++) { float in[3] = {p0[x], p1[x], p2[x]}, o[3]; applyLutExt(lut, N, in, o, fx.extSlope); q0[x] = o[0]; q1[x] = o[1]; q2[x] = o[2]; }
+            else for (size_t i = 0; i < 3 * W; i++) Q[i] = P[i];
+            if (fx.vig > 0) for (int x = 0; x < w; x++) { q0[x] *= vgv[x]; q1[x] *= vgv[x]; q2[x] *= vgv[x]; }
+            if (fx.grain > 0) { // grain in negative density, on a lattice in um of the film format
+                float *qc[3] = {q0, q1, q2}; const float amp[3] = {1.f, 1.f, 1.4f}, gk = fx.grain * .28f, ek = 3.3219f / .6f / 2.4f;
+                const float lmin = std::log2(1e-5f), l0 = std::log2(.0007f), dk = .6f * .30103f; // density = .03 + .6 * log10(l / .0007), l = cl^2.4 >= 1e-5
+                for (int x = 0; x < w; x++) {
+                    float cl[3], nn[3] = {nz[0][x], nz[1][x], nz[2][x]}, sh = nz[3][x];
+                    for (int c = 0; c < 3; c++) { nn[c] = (.7f * nn[c] + .3f * sh) * ninv[c]; cl[c] = std::min(std::max(qc[c][x], 0.f), 1.f); }
+                    float yl = .2126f * cl[0] + .7152f * cl[1] + .0722f * cl[2], roll = 1 - .7f * smooth(.7f, 1.f, yl);
+                    for (int c = 0; c < 3; c++) {
+                        float lg = 2.4f * plog2(std::max(cl[c], 1e-9f)), dn = std::min(std::max(.03f + dk * (std::max(lg, lmin) - l0), .03f), 2.2f), sg = gk * amp[c] * std::sqrt(dn) * roll;
+                        qc[c][x] = cl[c] * plexp2(sg * nn[c] * ek); // pow(l * exp2(a), 1/2.4) = cl * exp2(a / 2.4)
+                    }
+                }
+            }
+            for (int x = 0; x < w; x++) {
+                float *dd = d + 4 * (size_t)x; const float *ss = s + 4 * (size_t)x;
+                dd[0] = ss[0] + (std::min(std::max(q0[x], 0.f), 1.f) - ss[0]) * amount;
+                dd[1] = ss[1] + (std::min(std::max(q1[x], 0.f), 1.f) - ss[1]) * amount;
+                dd[2] = ss[2] + (std::min(std::max(q2[x], 0.f), 1.f) - ss[2]) * amount;
+                dd[3] = ss[3];
             }
         }
     });
