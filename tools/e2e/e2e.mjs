@@ -421,6 +421,16 @@ try {
     check('mode persists across reload (Simple)', await sp.evaluate(() => document.body.classList.contains('simple')));
     noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
   }
+// 13a. Resolve hand-off: same mode as the app (Simple by default) with Apply and Cancel; black bars do not count in frame statistics.
+{ const rc = await browser.newContext({viewport: {width: 1200, height: 800}});
+  await rc.addInitScript(() => { window.webkit = {messageHandlers: {resolve: {postMessage: async () => ''}}}; localStorage.ghUI = 'simple'; });
+  const rp = await rc.newPage(); await rp.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'resolve', {waitUntil: 'load'}); await rp.waitForFunction(() => typeof noBars === 'function' && typeof RESOLVE !== 'undefined');
+  check('Resolve hand-off opens in Simple with Auto grade, the mode switch, Cancel and Apply', await rp.evaluate(() => document.body.classList.contains('simple') && document.body.classList.contains('resolve')
+    && ['#autoBtn', '#modeSw', '#cancelRes', '#applyRes'].every(q => document.querySelector(q).getBoundingClientRect().width > 0) && document.querySelector('#exportBtn').getBoundingClientRect().width === 0));
+  check('Black bars are left out of frame statistics', await rp.evaluate(() => { const px = new Float32Array(SW*SH*4);
+    for(let y = 0; y < SH; y++) for(let x = SW>>2; x < SW>>1; x++) px.fill(.5, (y*SW + x)*4, (y*SW + x)*4 + 3);
+    const l = levels(px), dark = new Float32Array(SW*SH*4); return Math.abs(l.p2 - 50) < .1 && l.black === 0 && noBars(dark) === dark; }));
+  await rc.close(); }
 // 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
 const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge
 // Face boxes (Vision through the Resolve bridge): a mocked bridge returns one box; skinStats must weight it, and the browser

@@ -295,7 +295,7 @@ body.simple :is(#prevBtn,#nextBtn,#inBtn,#outBtn,#fps,.tsep){display:none}
     <label class="btn"><svg class="i"><use href="#i-open"/></svg>Open<input id="file" type="file" accept="image/*,video/*,.tif,.tiff,.cube,.json"></label>
     <button class="btn pro" id="chartBtn">Test chart</button>
   </div>
-  <div class="seg noRes" id="modeSw" role="group" aria-label="Interface"><button data-ui="simple" title="One Auto grade button and four plain steps">Simple</button><button data-ui="pro" title="Every control: curves, wheels, qualifier, scopes">Pro</button></div>
+  <div class="seg" id="modeSw" role="group" aria-label="Interface"><button data-ui="simple" title="One Auto grade button and four plain steps">Simple</button><button data-ui="pro" title="Every control: curves, wheels, qualifier, scopes">Pro</button></div>
   <nav id="modes"><button data-mode="base"><svg class="i"><use href="#i-film"/></svg>Base correction</button><button data-mode="match"><svg class="i"><use href="#i-eye"/></svg>Shot matching</button><button data-mode="final"><svg class="i"><use href="#i-wheels"/></svg>Final grading</button></nav>
   <div class="spacer"></div>
   <div class="group pro">
@@ -2385,7 +2385,7 @@ function autoExposure(){
 // Highlight guard: never leave more than 2% of pixels at white; step back 1/4 stop at a time. Runs after WB and skin,
 // since their gains push channels to white too.
 function highlightGuard(){
-  for(let k=0; k<24; k++){ const px = scopeNow(); let c = 0; for(let i=0; i<px.length; i+=4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) c++;
+  for(let k=0; k<24; k++){ const px = noBars(scopeNow()); let c = 0; for(let i=0; i<px.length; i+=4) if(Math.max(px[i], px[i+1], px[i+2]) >= .995) c++;
     if(c <= .02*px.length/4) break; S.exp = clamp(S.exp - .25, -3, 3); }
 }
 // WB search around the grey solution: the temp/tint that puts skin on the line while greys stay neutral.
@@ -2407,7 +2407,21 @@ const LOG_NAMES = [[/s-?log ?3/i, 2, 'Sony S-Log3'], [/s-?log ?2/i, 3, 'Sony S-L
   [/v-?log/i, 10, 'Panasonic V-Log'], [/logc ?4/i, 7, 'ARRI LogC4'], [/logc/i, 6, 'ARRI LogC3'], [/c-?log ?3/i, 8, 'Canon C-Log3'],
   [/c-?log ?2/i, 9, 'Canon C-Log2'], [/d-?log/i, 14, 'DJI D-Log'], [/protune/i, 15, 'GoPro Protune'], [/log3g10|redlog/i, 11, 'RED Log3G10']];
 // Levels of a display-referred scope frame: percentiles of Y' in IRE and mean chroma.
-function levels(px){ const y = new Float32Array(px.length/4); let sat = 0;
+// Black letterbox / pillarbox bars (a vertical clip on a 16:9 Resolve timeline) are not picture: frame statistics skip them.
+// Only whole black rows and columns at the edges count as bars. An all-black frame is returned as is.
+function noBars(px, W = SW, H = SH){
+  if(px.length !== W*H*4) return px;
+  const lit = (x, y) => { const i = (y*W + x)*4; return Math.max(px[i], px[i+1], px[i+2]) > .01; };
+  const col = x => { for(let y = 0; y < H; y++) if(lit(x, y)) return true; return false; }, row = y => { for(let x = 0; x < W; x++) if(lit(x, y)) return true; return false; };
+  let x0 = 0, x1 = W-1, y0 = 0, y1 = H-1;
+  while(x0 < W && !col(x0)) x0++; if(x0 === W) return px;
+  while(!col(x1)) x1--; while(!row(y0)) y0++; while(!row(y1)) y1--;
+  if(x0 === 0 && y0 === 0 && x1 === W-1 && y1 === H-1) return px;
+  const w = x1-x0+1, out = new px.constructor(w*(y1-y0+1)*4);
+  for(let y = y0; y <= y1; y++) out.set(px.subarray((y*W + x0)*4, (y*W + x0 + w)*4), (y-y0)*w*4);
+  return out;
+}
+function levels(px){ px = noBars(px); const y = new Float32Array(px.length/4); let sat = 0;
   for(let i = 0, k = 0; i < px.length; i += 4, k++){ const r = px[i], g = px[i+1], b = px[i+2], Y = .2126*r + .7152*g + .0722*b; y[k] = 100*Y; sat += Math.hypot((b-Y)/1.8556, (r-Y)/1.5748); }
   y.sort(); const q = p => y[Math.min(y.length-1, Math.floor(p*y.length))];
   let black = 0; for(let k = 0; k < y.length; k++) if(y[k] < 9.5) black++; // S-Log3 has no pixels below ~9.5 IRE
@@ -2859,7 +2873,7 @@ document.body.classList.add('empty');
 /* ---------- DaVinci Resolve node: the Grainhouse OFX plugin opens the app on its input frame ---------- */
 /* ---------- [beginner UI: simple / pro] owner: 22 ----------
    Simple = an Auto grade button, four sliders and the look tiles; the rest sits under More. Its sliders edit the same S keys as Pro, so the two always agree.
-   Default for new users; Pro is today's full UI. Resolve and the self-test always run Pro, and automation (webdriver) defaults to Pro. */
+   Default for new users; Pro is today's full UI. The Resolve node opens in the same mode as the app. The self-test always runs Pro, and automation (webdriver) defaults to Pro. */
 // Hints live in the row's title (hover), not in permanent paragraphs.
 const sl = (box, key, label, min, max, step, hint) => { slider(box, key, label, min, max, step); $(box).lastElementChild.title = hint; };
 sl('#s-1', 'temp', 'Warmth', -2, 2, .01, 'Right makes the picture warmer and more orange, left cooler and bluer');
@@ -2905,13 +2919,14 @@ function setUI(m, save = true){
 }
 $$('#modeSw button').forEach(b => b.onclick = () => setUI(b.dataset.ui));
 $('#toPro').onclick = () => setUI('pro');
-{ const q = new URLSearchParams(location.search).get('ui'), force = /resolve|selftest/.test(location.search);
+{ const q = new URLSearchParams(location.search).get('ui'), force = location.search.includes('selftest');
   const m = force ? 'pro' : q || localStorage.ghUI || (navigator.webdriver ? 'pro' : 'simple');
   setUI(m === 'simple' ? 'simple' : 'pro', false); } // the default is not stored: only a click on the switch is
 // First-run guide: two marks (Auto grade, Export) after the first picture opens in Simple. Shown once, ever.
 const COACH = [
   ['#autoBtn', 'Start with Auto grade', 'One click fixes brightness, colour and skin tones. You can adjust everything after'],
-  ['#exportBtn', 'Export when you like it', 'Save the picture, a LUT for DaVinci Resolve, or the grade to reuse later']];
+  location.search.includes('resolve') ? ['#applyRes', 'Apply when you like it', 'Sends the grade back to the Grainhouse node in DaVinci Resolve']
+    : ['#exportBtn', 'Export when you like it', 'Save the picture, a LUT for DaVinci Resolve, or the grade to reuse later']];
 let coachI = -1;
 function coachShow(i){
   const c = $('#coach'); $$('.coachT').forEach(e => e.classList.remove('coachT'));
