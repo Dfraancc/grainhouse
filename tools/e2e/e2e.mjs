@@ -429,7 +429,7 @@ try {
     && ['#autoBtn', '#modeSw', '#cancelRes', '#applyRes'].every(q => document.querySelector(q).getBoundingClientRect().width > 0) && document.querySelector('#exportBtn').getBoundingClientRect().width === 0));
   check('Black bars are left out of frame statistics', await rp.evaluate(() => { const px = new Float32Array(SW*SH*4);
     for(let y = 0; y < SH; y++) for(let x = SW>>2; x < SW>>1; x++) px.fill(.5, (y*SW + x)*4, (y*SW + x)*4 + 3);
-    const l = levels(px), dark = new Float32Array(SW*SH*4); return Math.abs(l.p2 - 50) < .1 && l.black === 0 && noBars(dark) === dark; }));
+    const l = levels(px), dark = new Float32Array(SW*SH*4); const lifted = px.map((v, i) => i % 4 < 3 && v === 0 ? .015 : v), m = levels(lifted); return Math.abs(l.p2 - 50) < .1 && l.black === 0 && Math.abs(m.p2 - 50) < .1 && noBars(dark) === dark; }));
   await rc.close(); }
 // 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
 const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge

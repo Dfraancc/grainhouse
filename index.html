@@ -2408,10 +2408,12 @@ const LOG_NAMES = [[/s-?log ?3/i, 2, 'Sony S-Log3'], [/s-?log ?2/i, 3, 'Sony S-L
   [/c-?log ?2/i, 9, 'Canon C-Log2'], [/d-?log/i, 14, 'DJI D-Log'], [/protune/i, 15, 'GoPro Protune'], [/log3g10|redlog/i, 11, 'RED Log3G10']];
 // Levels of a display-referred scope frame: percentiles of Y' in IRE and mean chroma.
 // Black letterbox / pillarbox bars (a vertical clip on a 16:9 Resolve timeline) are not picture: frame statistics skip them.
-// Only whole black rows and columns at the edges count as bars. An all-black frame is returned as is.
+// A bar is a whole edge row or column in the corner's one dark colour (a log curve or a look can lift black a little).
+// A frame that is all one dark colour is returned as is.
 function noBars(px, W = SW, H = SH){
   if(px.length !== W*H*4) return px;
-  const lit = (x, y) => { const i = (y*W + x)*4; return Math.max(px[i], px[i+1], px[i+2]) > .01; };
+  const bar = [px[0], px[1], px[2]]; if(Math.max(...bar) > .1) return px;
+  const lit = (x, y) => { const i = (y*W + x)*4; return Math.abs(px[i]-bar[0]) > .004 || Math.abs(px[i+1]-bar[1]) > .004 || Math.abs(px[i+2]-bar[2]) > .004; };
   const col = x => { for(let y = 0; y < H; y++) if(lit(x, y)) return true; return false; }, row = y => { for(let x = 0; x < W; x++) if(lit(x, y)) return true; return false; };
   let x0 = 0, x1 = W-1, y0 = 0, y1 = H-1;
   while(x0 < W && !col(x0)) x0++; if(x0 === W) return px;
