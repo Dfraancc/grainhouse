@@ -102,11 +102,14 @@ const labOf = m => { const f = t => t > .008856 ? Math.cbrt(t) : 7.787*t + 16/11
 const dE = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
 function stats(){ const px = scopeNow(), s = skinStats(px), m = neutralMean(px);
   return {hue: s ? s.hue : null, ire: s ? s.ire : null, rg: greyRG(px), rgLow: greyLow(px), lab: labOf(m)}; }
+// Face boxes for the harness: the Vision boxes in faces.json, given to skinStats only when FACE_ON (no bridge in the browser).
+let FACE_ON = false;
+const injectFaces = boxes => { FACES = {gen: srcGen, boxes: FACE_ON ? boxes : []}; };
 async function setupPortrait(prefix, vn){
   const faces = await (await fetch('/tools/harness/faces.json')).json(), f = Object.keys(faces).find(k => k.includes(prefix));
   const V = makeVariant(await loadImg('/tools/harness/img/' + f), VARIANTS[vn]);
   Object.assign(S, DEF, {legal:0, input: VARIANTS[vn].log ? 1 : 0, tone: VARIANTS[vn].log ? 1 : 0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
-  setSource(V.c, V.W, V.H); }
+  setSource(V.c, V.W, V.H); injectFaces(faces[f] || []); }
 // Source to target: skin level, then white balance (skin hue + grey ratios), then skin rotation onto the target hue.
 let GREY_ROT = false, GREY_W = 1000, MATCH_GRID = [-.3,-.15,0,.15,.3]; // weight of grey-ratio error against skin degrees in the WB grid (cost = deg^2 + (W*ratio)^2)
 function matchTo(T, rec){
@@ -152,7 +155,7 @@ export async function runGrade(variants = Object.keys(VARIANTS)){
     for(const vn of variants){
       const V = makeVariant(im, VARIANTS[vn]);
       Object.assign(S, DEF, {legal:0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
-      setSource(V.c, V.W, V.H);
+      setSource(V.c, V.W, V.H); injectFaces(boxes);
       const r = await autoGrade();
       rows.push({img: f.slice(1, 14), v: vn, log: VARIANTS[vn].log === true, detected: r.log, profile: r.profile, summary: r.summary,
         ...measure(boxes[0], V), exp: +S.exp.toFixed(2), skinRot: +S.skinRot.toFixed(1), contrast: S.contrast,
@@ -160,4 +163,4 @@ export async function runGrade(variants = Object.keys(VARIANTS)){
   }
   return rows;
 }
-window.GH = {run, score, VARIANTS, matchPairs, runGrade, setGreyW: w => { GREY_W = w; }, setGreyRot: b => { GREY_ROT = b; }, setGrid: g => { MATCH_GRID = g; }, setLow: b => { LOW_ON = b; }, setupPortrait, preSkin, stats};
+window.GH = {run, score, VARIANTS, matchPairs, runGrade, setGreyW: w => { GREY_W = w; }, setGreyRot: b => { GREY_ROT = b; }, setGrid: g => { MATCH_GRID = g; }, setLow: b => { LOW_ON = b; }, setFaces: b => { FACE_ON = b; }, setFaceW: w => { FACE_OUT_W = w; }, setupPortrait, preSkin, stats};

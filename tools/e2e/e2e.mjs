@@ -422,6 +422,31 @@ try {
     noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
   }
 // 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
+const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge
+// Face boxes (Vision through the Resolve bridge): a mocked bridge returns one box; skinStats must weight it, and the browser
+// without a bridge must give no boxes at all.
+{ const e0 = errors.length;
+  const fc = await browser.newContext({viewport: {width: 1200, height: 800}});
+  await fc.addInitScript(() => { window.__faceReq = null; window.webkit = {messageHandlers: {resolve: {postMessage: async msg => {
+    if(msg.op !== 'faces') return null; window.__faceReq = {w: msg.w, h: msg.h, n: atob(msg.rgba).length}; return JSON.stringify([[0.3, 0.3, 0.2, 0.2]]); }}}}; });
+  const fp = await fc.newPage(); watch(fp); await fp.goto(BASE, {waitUntil: 'load'}); await fp.waitForFunction(() => typeof skinStats === 'function' && typeof useChart === 'function'); await fp.waitForTimeout(1500); // let the app finish its start-up uploads before the test frame
+  const r = await fp.evaluate(async () => {
+    // a grey frame with two skin patches: with no boxes the denser one (lower right) wins
+    const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
+    g.fillStyle = '#808080'; g.fillRect(0, 0, 320, 240); g.fillStyle = 'rgb(200,140,110)'; g.fillRect(40, 40, 60, 50); g.fillRect(180, 150, 120, 90); // patch A (small, boxed), patch B (denser, unboxed)
+    setSource(c, 320, 240); const boxes = await detectFaces(), req = window.__faceReq; // the bridge call (mock box)
+    FACES = {gen: srcGen, boxes: []}; const noBox = skinStats(scopeNow());
+    // the box covers the small patch A (top-left origin): the weighting must move the blob from B into the box
+    const bx = [.1, .14, .27, .3]; FACES = {gen: srcGen, boxes: [bx]}; const withBox = skinStats(scopeNow());
+    return {box: bx, boxes, req: req && {w: req.w, h: req.h, ok: req.n === req.w*req.h*4}, noBox: noBox && noBox.at, withBox: withBox && withBox.at};
+  });
+  const inBox = !!r.withBox && !!r.noBox && r.withBox[0] > r.box[0] - .2*r.box[2] && r.withBox[0] < r.box[0] + 1.2*r.box[2] && (1 - r.withBox[1]) > r.box[1] - .2*r.box[3] && (1 - r.withBox[1]) < r.box[1] + 1.2*r.box[3];
+  check('Face boxes: the bridge gets the scope frame as RGBA and returns the box', !!r.req && r.req.ok && r.boxes.length === 1, JSON.stringify(r.req));
+  check('Face boxes: skinStats moves its skin blob from the unboxed patch into the box (20% margin)', inBox, JSON.stringify({noBox: r.noBox, withBox: r.withBox, box: r.box}));
+  const pc = await sc2(); const plain = await pc.newPage(); await plain.goto(BASE, {waitUntil: 'load'}); await plain.waitForFunction(() => typeof detectFaces === 'function');
+  check('No bridge: no face boxes, skin path unchanged', await plain.evaluate(async () => { useChart(); return (await detectFaces()).length === 0 && FACES.boxes.length === 0; }));
+  noNewErrors('face boxes', e0); await fp.close(); await pc.close(); await fc.close(); }
+
 if(VIDEO && fs.existsSync(VIDEO)){ const p = await ctx.newPage(); watch(p); const e0 = errors.length;
   await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof autoGrade === 'function', null, {timeout: 60000});
   await p.setInputFiles('#file', VIDEO); await p.waitForFunction(() => !!video && video.readyState >= 2 && video.duration > 0, null, {timeout: 60000});
