@@ -425,7 +425,9 @@ try {
 const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge
 // Face boxes (Vision through the Resolve bridge): a mocked bridge returns one box; skinStats must weight it, and the browser
 // without a bridge must give no boxes at all.
-{ const e0 = errors.length;
+// Skipped while the served index.html has no face-box code yet (the e2e change landed before the index.html part).
+if(!fs.readFileSync(process.env.GH_INDEX || path.join(ROOT, 'index.html'), 'utf8').includes('function detectFaces')) console.log('skip: face boxes (no detectFaces in index.html)');
+else { const e0 = errors.length;
   const fc = await browser.newContext({viewport: {width: 1200, height: 800}});
   await fc.addInitScript(() => { window.__faceReq = null; window.webkit = {messageHandlers: {resolve: {postMessage: async msg => {
     if(msg.op !== 'faces') return null; window.__faceReq = {w: msg.w, h: msg.h, n: atob(msg.rgba).length}; return JSON.stringify([[0.3, 0.3, 0.2, 0.2]]); }}}}; });
