@@ -50,6 +50,18 @@ function measure(face, V){
   return {okHue: +oklabHue(lin.map(v => v/n)).toFixed(1), skinAng: +ang(sx, sy).toFixed(1), skinIRE: +(100*yy/n).toFixed(1), skinChroma: +(100*cs/n).toFixed(2), grey: chip(0), white: chip(1), clip: +(100*clip/(SW*SH)).toFixed(2)};
 }
 
+// Fixed skin metric for reporting: hue and IRE over the cheek/nose region of the Vision box, the same region measure() uses.
+// Does not read the face switch, so both conditions are measured on the same pixels.
+function skinInBox(face){
+  renderTo(scopeFB, SW, SH, srcTex, {}); const px = readScope();
+  const at = (u, v) => { const X = Math.min(SW-1, Math.floor(u*SW)), Y = Math.min(SH-1, Math.floor((1-v)*SH)), i = (Y*SW+X)*4; return [px[i], px[i+1], px[i+2]]; };
+  const [fx, fy, fw, fh] = face; let sx = 0, sy = 0, yy = 0, n = 0;
+  for(let v = fy + fh*.42; v < fy + fh*.68; v += 1/SH) for(let u = fx + fw*.22; u < fx + fw*.78; u += 1/SW){
+    const q = at(u, v), [y, cb, cr] = ycc(...q), c = Math.hypot(cb, cr); if(y < .1 || y > .97 || c < .01) continue;
+    sx += cb/c; sy += cr/c; yy += y; n++; }
+  return n ? {hue: ang(sx, sy), ire: 100*yy/n} : {hue: null, ire: null};
+}
+
 const ALGOS = {
   none: () => {},
   awb: () => fitTo([1,1,1,1], false),
@@ -109,7 +121,7 @@ async function setupPortrait(prefix, vn){
   const faces = await (await fetch('/tools/harness/faces.json')).json(), f = Object.keys(faces).find(k => k.includes(prefix));
   const V = makeVariant(await loadImg('/tools/harness/img/' + f), VARIANTS[vn]);
   Object.assign(S, DEF, {legal:0, input: VARIANTS[vn].log ? 1 : 0, tone: VARIANTS[vn].log ? 1 : 0, guide:0}); pts.length = 0; C = clone(CDEF); bakeCurves();
-  setSource(V.c, V.W, V.H); injectFaces(faces[f] || []); }
+  setSource(V.c, V.W, V.H); injectFaces(faces[f] || []); return faces[f] || []; }
 // Source to target: skin level, then white balance (skin hue + grey ratios), then skin rotation onto the target hue.
 let GREY_ROT = false, GREY_W = 1000, MATCH_GRID = [-.3,-.15,0,.15,.3]; // weight of grey-ratio error against skin degrees in the WB grid (cost = deg^2 + (W*ratio)^2)
 function matchTo(T, rec){
@@ -142,10 +154,11 @@ const pairDiff = (a, b) => ({greyErr: +(1000*(Math.abs(a.rg[0]-b.rg[0]) + Math.a
 const preSkin = () => { autoExposure(); autoWB(); };
 export async function matchPairs(pairs){ const out = [];
   for(const [src, ref] of pairs){
-    await setupPortrait(...ref); preSkin(); const T0 = stats();
-    await setupPortrait(...src); preSkin(); const before = stats();
-    const rec = {}; matchTo({hue: T0.hue, ire: T0.ire, rg: LOW_ON ? T0.rgLow : T0.rg}, rec); const after = stats();
-    out.push({src: src.join(' '), ref: ref.join(' '), before: pairDiff(before, T0), wb: rec.wb ? pairDiff(rec.wb, T0) : null, after: pairDiff(after, T0), skinRot: +S.skinRot.toFixed(1), refHue: T0.hue == null ? null : +T0.hue.toFixed(1), srcHue: before.hue == null ? null : +before.hue.toFixed(1), srcHueWB: rec.wb && rec.wb.hue != null ? +rec.wb.hue.toFixed(1) : null, refIre: T0.ire == null ? null : +T0.ire.toFixed(1), srcIre: before.ire == null ? null : +before.ire.toFixed(1)}); }
+    const bR = await setupPortrait(...ref); preSkin(); const T0 = stats(), fR = bR.length ? skinInBox(bR[0]) : {hue: null, ire: null};
+    const bS = await setupPortrait(...src); preSkin(); const before = stats(), fB = bS.length ? skinInBox(bS[0]) : {hue: null, ire: null};
+    const rec = {}; matchTo({hue: T0.hue, ire: T0.ire, rg: LOW_ON ? T0.rgLow : T0.rg}, rec); const after = stats(), fA = bS.length ? skinInBox(bS[0]) : {hue: null, ire: null};
+    const fixedSkin = (b, r) => b.hue == null || r.hue == null ? null : {skinOff: +wrapA(b.hue - r.hue).toFixed(2), ireDiff: +(b.ire - r.ire).toFixed(2)};
+    out.push({src: src.join(' '), ref: ref.join(' '), fixedBefore: fixedSkin(fB, fR), fixedAfter: fixedSkin(fA, fR), before: pairDiff(before, T0), wb: rec.wb ? pairDiff(rec.wb, T0) : null, after: pairDiff(after, T0), skinRot: +S.skinRot.toFixed(1), refHue: T0.hue == null ? null : +T0.hue.toFixed(1), srcHue: before.hue == null ? null : +before.hue.toFixed(1), srcHueWB: rec.wb && rec.wb.hue != null ? +rec.wb.hue.toFixed(1) : null, refIre: T0.ire == null ? null : +T0.ire.toFixed(1), srcIre: before.ire == null ? null : +before.ire.toFixed(1)}); }
   return out; }
 // autoGrade over the portrait set (no file name, so the log heuristic decides): profile, summary and output metrics.
 export async function runGrade(variants = Object.keys(VARIANTS)){
