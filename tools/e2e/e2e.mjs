@@ -433,6 +433,13 @@ try {
   await rc.close(); }
 // 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
 const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge
+// Frame readout: letterbox/pillarbox bars are not picture, so Crushed and Median ignore them (a vertical clip on 16:9 used to read 50% crushed).
+{ const e0 = errors.length; const bp = await ctx.newPage(); watch(bp); await bp.goto(BASE); await bp.waitForFunction(() => typeof METER === 'object' && typeof setSource === 'function');
+  const r = await bp.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#808080'; g.fillRect(80, 0, 160, 240); setSource(c, 320, 240); draw();
+    return {crush: METER.get('crush') && METER.get('crush')[1], med: METER.get('med') && METER.get('med')[1]}; });
+  check('Frame readout ignores pillarbox bars: no crush on a mid-grey picture', r.crush === '0.0%', JSON.stringify(r));
+  noNewErrors('frame readout', e0); await bp.close(); }
 // Face boxes (Vision through the Resolve bridge): a mocked bridge returns one box; skinStats must weight it, and the browser
 // without a bridge must give no boxes at all.
 // Skipped while the served index.html has no face-box code yet (the e2e change landed before the index.html part).

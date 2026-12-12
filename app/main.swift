@@ -29,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     }()
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    /// Version and build commit (GHCommit, written by build.sh; absent without git): tells one build from another in the title.
+    var buildLabel: String {
+        let commit = Bundle.main.object(forInfoDictionaryKey: "GHCommit") as? String
+        return "Grainhouse \(version)" + (commit.map { " (\($0))" } ?? "")
+    }
     let defaults = UserDefaults.standard
     var telemetryItem: NSMenuItem!
 
@@ -57,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        window.title = "Grainhouse"
+        window.title = buildLabel
         window.appearance = NSAppearance(named: .darkAqua)
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(red: 0.075, green: 0.075, blue: 0.08, alpha: 1)
@@ -74,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         var comps = URLComponents(url: page, resolvingAgainstBaseURL: false)!
         comps.query = selfTest ? "app&selftest" : resolveDir == nil ? "app"
             : CommandLine.arguments.contains("--autoapply") ? "app&resolve&autoapply" : "app&resolve"
-        if resolveDir != nil { window.title = "Grainhouse · DaVinci Resolve node" }
+        if resolveDir != nil { window.title = buildLabel + " · DaVinci Resolve node" }
         web.loadFileURL(comps.url!, allowingReadAccessTo: page.deletingLastPathComponent())
         if let dir = resolveDir { startHeartbeat(dir) }
     }
@@ -149,8 +154,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             guard let w = b["w"] as? Int, let h = b["h"] as? Int, let s64 = b["rgba"] as? String, let raw = Data(base64Encoded: s64), w > 0, h > 0, raw.count == w*h*4
             else { return reply("[]", nil) }
             DispatchQueue.global().async { let j = self.faceBoxes(raw, w, h); DispatchQueue.main.async { reply(j, nil) } }
-        case "clip": // which clip the node is on (Resolve Studio scripting); "{}" when unavailable, never an error
-            DispatchQueue.global().async { let j = self.clipInfo(); DispatchQueue.main.async { reply(j, nil) } }
         case "apply":
             guard let lut = b["lut"] as? String, let grade = b["grade"] as? String else { return reply(nil, "bad apply") }
             do {
@@ -178,41 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         guard (try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([req])) != nil else { return "[]" }
         let boxes = (req.results ?? []).map { o -> [Double] in let b = o.boundingBox; return [b.minX, 1 - b.maxY, b.width, b.height] }
         return (try? String(data: JSONSerialization.data(withJSONObject: boxes), encoding: .utf8)) ?? "[]"
-    }
-
-    /// Clip under the playhead through Resolve's own Python (external scripting is Studio only; the call is bounded to 4 s and
-    /// any failure gives "{}"). The camera gamma is read from the file's Sony XML tail, the same way index.html does for opened files.
-    func clipInfo() -> String {
-        let py = ProcessInfo.processInfo.environment["GH_RESOLVE_PYTHON"] ?? "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Applications/ResolvePython"
-        guard FileManager.default.isExecutableFile(atPath: py) else { return "{}" }
-        let script = """
-import sys, json, os
-sys.path.append("/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting/Modules")
-try:
-    import DaVinciResolveScript as dvr
-    m = dvr.scriptapp("Resolve").GetProjectManager().GetCurrentProject().GetCurrentTimeline().GetCurrentVideoItem().GetMediaPoolItem()
-    print(json.dumps({k: m.GetClipProperty(k) for k in ("File Path", "Clip Name", "Input Color Space", "Input Gamma")}))
-except Exception:
-    print("{}")
-"""
-        let p = Process(), out = Pipe()
-        p.executableURL = URL(fileURLWithPath: py); p.arguments = ["-c", script]; p.standardOutput = out; p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return "{}" }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 4) { if p.isRunning { p.terminate() } }
-        let data = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
-        guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let path = o["File Path"] as? String, !path.isEmpty else { return "{}" }
-        var res: [String: Any] = ["name": o["Clip Name"] as? String ?? (path as NSString).lastPathComponent]
-        if let cs = o["Input Color Space"] as? String, cs != "Project", !cs.isEmpty { res["colorSpace"] = cs }
-        if let f = FileHandle(forReadingAtPath: path) {
-            defer { try? f.close() }
-            let size = (try? f.seekToEnd()) ?? 0
-            try? f.seek(toOffset: size > 16384 ? size - 16384 : 0)
-            if let d = try? f.readToEnd(), let t = String(data: d, encoding: .isoLatin1),
-               let r = t.range(of: "CaptureGammaEquation\"\\s+value=\"([^\"]+)\"", options: .regularExpression) {
-                let seg = String(t[r]); if let q = seg.range(of: "value=\"") { res["gamma"] = String(seg[q.upperBound...].dropLast()) }
-            }
-        }
-        return (try? String(data: JSONSerialization.data(withJSONObject: res), encoding: .utf8)) ?? "{}"
     }
 
     // MARK: updates and anonymous usage count
