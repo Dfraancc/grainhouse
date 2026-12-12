@@ -1337,7 +1337,10 @@ const METER = new Map(); // key -> [label, value html, tone '' | 'ok' | 'warn']
 function meterSet(key, label, value, tone = ''){ if(value == null) METER.delete(key); else METER.set(key, [label, value, tone]);
   $('#meterL').innerHTML = [...METER.values()].map(([l, v, t]) => `<dt>${l}</dt><dd class="${t}">${v}</dd>`).join(''); }
 window.meterSet = meterSet;
-function meterFromHist(){ if(!HIST) return; const h = HIST.Y; let n = 0; for(const v of h) n += v; if(!n) return;
+// Bar-free Y histogram: letterbox/pillarbox bars (noBars) are not picture. Same buffer as HIST when there are no bars, so no extra pass.
+function meterFromHist(){ if(!HIST) return; let h = HIST.Y; const px = noBars(scopeBuf);
+  if(px !== scopeBuf){ h = new Float32Array(256); for(let i = 0; i < px.length; i += 4) h[Math.round(clamp(.2126*clamp(px[i],0,1)+.7152*clamp(px[i+1],0,1)+.0722*clamp(px[i+2],0,1),0,1)*255)]++; }
+  let n = 0; for(const v of h) n += v; if(!n) return;
   let clip = 0, crush = 0; for(let i=0; i<6; i++){ crush += h[i]; clip += h[255-i]; } clip /= n; crush /= n;
   meterSet('med', 'Median', `${Math.round(hMedian(h)*100)} <small>IRE</small>`);
   meterSet('clip', 'Clipped', `${(clip*100).toFixed(1)}%`, clip > .01 ? 'warn' : '');
@@ -3016,9 +3019,6 @@ if(RESOLVE){
     S.legal = 0; // node input is data levels. Grain, halation, bloom and vignette stay: the node renders them (ofx/gheffects.h), not the LUT
     loadHalfFrame(b64ToBytes(await bridge.resolve.postMessage({op:'frame'})));
     past = []; future = []; lastSnap = null; syncAll(); commit(); dirty = true;
-    // Which clip is this? The app asks Resolve (Studio scripting) for the clip under the playhead and reads its camera gamma. Quiet on free Resolve.
-    bridge.resolve.postMessage({op:'clip'}).then(j => { const c = JSON.parse(j || '{}'); if(!c.name) return;
-      const g = (c.gamma || c.colorSpace || '').toLowerCase(); if(g || LOG_NAMES.some(([re]) => re.test(c.name))){ srcName = c.name; srcGamma = g; } }).catch(() => {});
     status('Grading the Resolve node. Press Apply to Resolve when done');
     if(location.search.includes('autoapply')) applyToResolve();
   })().catch(e => status(`Resolve: ${e.message}`, 9000));
