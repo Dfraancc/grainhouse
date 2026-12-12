@@ -1,7 +1,6 @@
 // Grainhouse: native macOS shell around the web grading engine (index.html in Resources).
 import AppKit
 import WebKit
-import Vision
 import UniformTypeIdentifiers
 
 /// true when version a is newer than b ("v1.2.0" vs "1.1.9"; a "-beta" style suffix is ignored)
@@ -150,10 +149,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             reply(d.base64EncodedString(), nil)
         case "grade":
             reply((try? String(contentsOf: dir.appendingPathComponent("grade.json"), encoding: .utf8)) ?? "", nil)
-        case "faces": // Vision face boxes on the scope frame the page sends (RGBA8, w x h, base64); "[]" on any failure, never an error
-            guard let w = b["w"] as? Int, let h = b["h"] as? Int, let s64 = b["rgba"] as? String, let raw = Data(base64Encoded: s64), w > 0, h > 0, raw.count == w*h*4
-            else { return reply("[]", nil) }
-            DispatchQueue.global().async { let j = self.faceBoxes(raw, w, h); DispatchQueue.main.async { reply(j, nil) } }
         case "apply":
             guard let lut = b["lut"] as? String, let grade = b["grade"] as? String else { return reply(nil, "bad apply") }
             do {
@@ -168,19 +163,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
             DispatchQueue.main.async { NSApp.terminate(nil) }
         default: reply(nil, "unknown op")
         }
-    }
-
-    /// Face rectangles from Apple Vision, normalised [x, y, w, h] with a top-left origin (Vision's own is bottom-left).
-    func faceBoxes(_ rgba: Data, _ w: Int, _ h: Int) -> String {
-        guard let provider = CGDataProvider(data: rgba as CFData),
-              let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w*4,
-                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                               provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        else { return "[]" }
-        let req = VNDetectFaceRectanglesRequest()
-        guard (try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([req])) != nil else { return "[]" }
-        let boxes = (req.results ?? []).map { o -> [Double] in let b = o.boundingBox; return [b.minX, 1 - b.maxY, b.width, b.height] }
-        return (try? String(data: JSONSerialization.data(withJSONObject: boxes), encoding: .utf8)) ?? "[]"
     }
 
     // MARK: updates and anonymous usage count
