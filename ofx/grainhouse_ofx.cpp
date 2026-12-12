@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -94,6 +95,19 @@ static void closeProc(Proc &) {}
 
 using gh::Frame;
 
+// Which path renders: one line per path and process in <Grainhouse folder>/node.log (path, size, ms), so Resolve's choice can be read
+// without a render. Never per frame; any failure to write is ignored.
+static void logPath(bool metal, int W, int H, double ms) {
+    static std::atomic<bool> done[2];
+    if (done[metal].exchange(true)) return;
+    try {
+        std::error_code ec; fs::path d = workRoot().parent_path(); fs::create_directories(d, ec);
+        char line[160]; time_t t = time(nullptr); char ts[24]; strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", localtime(&t));
+        snprintf(line, sizeof line, "%s pid %lu path %s size %dx%d first frame %.1f ms\n", ts, selfPid(), metal ? "metal" : "cpu", W, H, ms);
+        std::ofstream(d / "node.log", std::ios::app) << line;
+    } catch (...) {}
+}
+
 struct Lut { int N = 0; std::vector<float> data; uint64_t id = 0; }; // id: new for every decoded LUT, so the GPU copy is reused until it changes
 
 static std::string readFile(const fs::path &p) {
@@ -174,9 +188,17 @@ public:
 #endif
 
     void render(const OFX::RenderArguments &args) override {
+        auto t0 = std::chrono::steady_clock::now();
+        OfxRectI rw = args.renderWindow;
+        auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
 #ifdef GH_METAL
-        if (args.isEnabledMetalRender) { renderMetal(args); return; }
+        if (args.isEnabledMetalRender) { renderMetal(args); logPath(true, rw.x2 - rw.x1, rw.y2 - rw.y1, ms()); return; }
 #endif
+        renderCpu(args);
+        logPath(false, rw.x2 - rw.x1, rw.y2 - rw.y1, ms());
+    }
+
+    void renderCpu(const OFX::RenderArguments &args) {
         std::unique_ptr<OFX::Image> dst(dst_->fetchImage(args.time)), src(src_->fetchImage(args.time));
         if (!dst || !src) OFX::throwSuiteStatusException(kOfxStatFailed);
         if (src->getPixelDepth() != OFX::eBitDepthFloat || src->getPixelComponents() != OFX::ePixelComponentRGBA)
