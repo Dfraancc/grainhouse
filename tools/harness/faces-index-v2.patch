@@ -1,0 +1,106 @@
+diff --git a/index.html b/index.html
+index b90dbef..e90d534 100644
+--- a/index.html
++++ b/index.html
+@@ -891,7 +891,7 @@ function tex2D(filter){ const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE); return t; }
+ const srcTex = tex2D(gl.LINEAR);
+-function uploadSource(el){ gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
++function uploadSource(el){ srcGen++; gl.bindTexture(gl.TEXTURE_2D, srcTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+ // The browser hands <img> pixels to WebGL as 8 bits, so 16-bit PNG and TIFF stills are decoded here and uploaded as half float.
+ // shortcut: no interlaced PNG, tiled / LZW / planar / rotated / float TIFF, and no ICC conversion; those return null and open in 8 bits.
+@@ -1620,7 +1620,7 @@ function testChart(){
+ let srcDim = [1, 1, 1], pq = 1, fxLite = false; // source size and scale; preview quality; effects off while playing
+ function sizeView(){ const [w, h, k] = srcDim; cv.width = Math.max(1, Math.round(w*k*pq)); cv.height = Math.max(1, Math.round(h*k*pq)); dirty = true; }
+ function setSource(el, w, h, upload = () => uploadSource(el)){
+-  srcDim = [w, h, Math.min(1, Math.min(MAXT, 8192)/Math.max(w,h))]; sizeView();
++  srcGen++; srcEl = el; srcDim = [w, h, Math.min(1, Math.min(MAXT, 8192)/Math.max(w,h))]; sizeView();
+   upload(); sizeScope(w,h); dirty = true;
+ }
+ function useChart(){ stopVideo(); setSource(testChart(), 1920, 1080); }
+@@ -2252,7 +2252,9 @@ async function matchTo(f){
+   try { await img.decode(); } catch { return status('This image cannot be opened'); } finally { URL.revokeObjectURL(url); }
+   const c = document.createElement('canvas'); c.width = 256; c.height = Math.max(1, Math.round(256*img.naturalHeight/img.naturalWidth));
+   const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height).data;
+-  const rp = Float32Array.from(d, v => v/255), rs = skinStats(rp, c.width, c.height);
++  const rb = bridge && bridge.resolve ? await faceBoxesOfEl(img, img.naturalWidth, img.naturalHeight) : [];
++  const rp = Float32Array.from(d, v => v/255), rs = skinStats(rp, c.width, c.height, rb);
++  await detectFaces();
+   if(rs && skinStats(scopeNow())){ matchSkin({hue: rs.hue, ire: rs.ire, rg: greyRGLow(rp)}); syncAll(); dirty = true; commit(); return status('Matched on skin'); }
+   fitTo(linMean(i => d[i]/255, c.width*c.height), true);
+   syncAll(); dirty = true; commit(); status('Matched on greys');
+@@ -2315,14 +2317,52 @@ function skinWeight(h){ const dh = Math.abs(h.offset), ch = h.chroma, y = h.luma
+   return (1-ss(25,45,dh)) * ss(.02,.05,ch)*(1-ss(.3,.45,ch)) * ss(.1,.2,y)*(1-ss(.85,.95,y)) * ss(.07,.11,q)*(1-ss(.4,.55,q)); }
+ // Skin in the graded frame (W x H scope pixels): the densest patch of skin-like pixels (the face, usually), then the
+ // weighted circular mean hue inside a box twice its size. Null when no patch is at least a quarter skin.
+-function skinStats(px, W = SW, H = SH){
++// Face boxes (Apple Vision, through the Resolve bridge op "faces"): normalised [x, y, w, h], top-left origin. Detected once per
++// source upload (srcGen) on the raw picture, not the graded one. skinStats reads them synchronously, so detectFaces() runs first.
++// No bridge (browser, Windows), no face, or a failed call: boxes are [] and skinStats is unchanged.
++let srcGen = 0, srcEl = null, FACES = {gen: -1, boxes: []};
++async function faceBoxes8(u8, W, H){
++  const op = bridge && bridge.resolve; if(!op) return [];
++  try { const j = JSON.parse(await op.postMessage({op: 'faces', w: W, h: H, rgba: bytesToB64(u8)}) || '[]');
++    return Array.isArray(j) ? j.filter(b => Array.isArray(b) && b.length === 4) : []; } catch { return []; }
++}
++async function faceBoxesOfEl(el, w, h){
++  const W = Math.min(480, w), H = Math.max(1, Math.round(W*h/w)), c = document.createElement('canvas'); c.width = W; c.height = H;
++  const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(el, 0, 0, W, H);
++  return faceBoxes8(new Uint8Array(x.getImageData(0, 0, W, H).data.buffer), W, H);
++}
++async function detectFaces(){
++  if(FACES.gen === srcGen) return FACES.boxes;
++  const gen = srcGen; FACES = {gen, boxes: []};
++  if(!bridge || !bridge.resolve) return [];
++  let boxes;
++  try {
++    if(srcEl) boxes = await faceBoxesOfEl(srcEl, srcDim[0], srcDim[1]);
++    else { // scope readback is bottom row first: flip to top-down rows for Vision
++      const px = scopeNow(), u8 = new Uint8Array(SW*SH*4);
++      for(let y = 0; y < SH; y++) for(let i = 0; i < SW*4; i++) u8[y*SW*4 + i] = Math.round(clamp(px[(SH-1-y)*SW*4 + i], 0, 1)*255);
++      boxes = await faceBoxes8(u8, SW, SH); }
++  } catch { boxes = []; }
++  if(gen === srcGen) FACES = {gen, boxes};
++  return FACES.boxes;
++}
++function skinStats(px, W = SW, H = SH, F = FACES.gen === srcGen ? FACES.boxes : []){
+   const n = W*H, w = new Float32Array(n), hc = new Float32Array(n), hs = new Float32Array(n), I = new Float64Array((W+1)*(H+1));
+   for(let k=0; k<n; k++){ const h = skinHue([px[k*4], px[k*4+1], px[k*4+2]]); w[k] = h.chroma < .02 ? 0 : skinWeight(h);
+     hc[k] = Math.cos(h.angle*Math.PI/180); hs[k] = Math.sin(h.angle*Math.PI/180); }
+   for(let y=0; y<H; y++){ let row = 0; for(let x=0; x<W; x++){ row += w[y*W+x]; I[(y+1)*(W+1)+x+1] = I[y*(W+1)+x+1] + row; } }
+   const R = Math.max(2, Math.round(Math.min(W, H)*.08)), box = (x0, y0, x1, y1) => I[y1*(W+1)+x1] - I[y0*(W+1)+x1] - I[y1*(W+1)+x0] + I[y0*(W+1)+x0];
+-  let best = -1, bx = 0, by = 0;
+-  for(let y=R; y<H-R; y+=2) for(let x=R; x<W-R; x+=2){ const d = box(x-R, y-R, x+R, y+R); if(d > best){ best = d; bx = x; by = y; } }
++  let best = -1, bx = 0, by = 0; const cand = [];
++  for(let y=R; y<H-R; y+=2) for(let x=R; x<W-R; x+=2){ const d = box(x-R, y-R, x+R, y+R); cand.push([d, x, y]); if(d > best){ best = d; bx = x; by = y; } }
++  if(F.length){ // the face box chooses the blob, the pixel weights are unchanged: among blobs at least half as dense as the densest,
++    // the one nearest the box (inside = 0, then the denser). A densest blob already inside the box is kept as it is.
++    const dist = (x, y) => { const fx = x/W, ft = 1 - y/H; let m = Infinity;
++      for(const [x0, y0, bw, bh] of F){ const ex = Math.max(0, x0 - .2*bw - fx, fx - (x0 + 1.2*bw)), ey = Math.max(0, y0 - .2*bh - ft, ft - (y0 + 1.2*bh)); m = Math.min(m, Math.hypot(ex, ey)); }
++      return m; };
++    let pick = null;
++    for(const [d, x, y] of cand){ if(d < .5*best) continue; const k = dist(x, y); if(!pick || k < pick.k || (k === pick.k && d > pick.d)) pick = {k, d, x, y}; }
++    if(pick){ best = pick.d; bx = pick.x; by = pick.y; }
++  }
+   if(best < 4*R*R*.25) return null;
+   let sx = 0, sy = 0, sw = 0, syy = 0;
+   for(let y=Math.max(0,by-2*R); y<Math.min(H,by+2*R); y++) for(let x=Math.max(0,bx-2*R); x<Math.min(W,bx+2*R); x++){ const k = y*W+x; if(w[k] <= .2) continue;
+@@ -2440,7 +2480,7 @@ function seekFrame(t){ return new Promise(res => { const fin = () => { video.rem
+ // Per frame: exposure, WB and skin. The slow grid search (balanceToSkin) runs once, on the median grade.
+ async function autoBaseVideo(){
+   const t0 = video.currentTime, dur = video.duration, runs = []; video.pause();
+-  for(const p of [.1, .3, .5, .7, .9]){ await seekFrame(p*dur); Object.assign(S, {exp: 0, temp: 0, tint: 0, skinRot: 0});
++  for(const p of [.1, .3, .5, .7, .9]){ await seekFrame(p*dur); await detectFaces(); Object.assign(S, {exp: 0, temp: 0, tint: 0, skinRot: 0});
+     autoExposure(); if(p === .5) autoWB(); autoSkin(); runs.push([S.exp, S.temp, S.tint, S.skinRot, S.skinHue]); }
+   const med = i => runs.map(r => r[i]).sort((a, b) => a - b)[2];
+   Object.assign(S, {exp: med(0), temp: 0, tint: 0});
+@@ -2454,6 +2494,7 @@ async function autoGrade(){
+   const name = srcName;
+   commit(); // baseline for undo: the pre-grade state becomes the entry this grade undoes to
+   Object.assign(S, {input: 0, tone: 0, exp: 0, temp: 0, tint: 0, skinRot: 0, skinSat: 1, contrast: 1});
++  if(!(video && video.duration > 0)) await detectFaces(); // still: detect on the picture before the profile is applied
+   const lv = levels(scopeNow()), hint = LOG_NAMES.find(([re]) => re.test(srcGamma) || re.test(name));
+   let prof, what;
+   if(hint){ prof = hint[1]; what = srcGamma ? `${hint[2]} (from the file's camera metadata)` : `Looks like ${hint[2]}`; }
