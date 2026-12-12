@@ -3,6 +3,8 @@
 <p align="center">A colour-grading node for DaVinci Resolve, on Mac and Windows: one-click Auto grade, natural skin, film emulation.</p>
 <p align="center">
 <a href="https://github.com/Dfraancc/grainhouse/releases/latest"><img src="https://img.shields.io/github/v/release/Dfraancc/grainhouse?label=download&color=d4a24c" alt="Download"></a>
+<a href="VERSION"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FDfraancc%2Fgrainhouse%2Fmain%2FVERSION&search=.%2B&label=version&color=555" alt="Current version on main"></a>
+<a href="https://dfraancc.github.io/grainhouse/#reviews"><img src="https://img.shields.io/github/downloads/Dfraancc/grainhouse/total?label=downloads&color=555" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon%20%2B%20Intel-555" alt="macOS 13+, Apple Silicon and Intel">
 <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-555" alt="Windows 10/11 x64">
 <a href="https://github.com/Dfraancc/grainhouse/actions/workflows/macos.yml"><img src="https://github.com/Dfraancc/grainhouse/actions/workflows/macos.yml/badge.svg" alt="macOS build and tests"></a>
