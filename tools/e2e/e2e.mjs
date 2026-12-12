@@ -351,6 +351,29 @@ try {
     noNewErrors('16-bit stills', e0); e0 = errors.length;
   }
 
+  // 16-bit fixtures (tools/e2e/fixtures16, from make.py): each opens at 16 bit with its size in the toast. A PNG whose profile is not sRGB
+  // opens at 8 bit and the toast gives the reason. (TIFF is not tested here: headless Chromium cannot show TIFF in an <img>.)
+  {
+    const FIX = path.join(ROOT, 'tools/e2e/fixtures16'), e1 = errors.length;
+    const sixteen = {'png16.png': [64, 48], 'png16-interlaced.png': [64, 48], 'png16-big.png': [256, 160], 'png16-srgb-icc.png': [64, 48],
+      'tif16-strip.tif': [64, 48], 'tif16-planar.tif': [64, 48], 'tif16-srgb-icc.tif': [64, 48], 'tif16-big.tif': [256, 160], 'tif16-lzw.tif': [256, 160],
+      'tif16-packbits.tif': [256, 160], 'tif16-zip.tif': [256, 160], 'tif16-tiled.tif': [256, 160], 'tif16-lzw-tiled.tif': [256, 160]};
+    for(const [n, [w, h]] of Object.entries(sixteen)){
+      await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+      await page.setInputFiles('#file', path.join(FIX, n));
+      await page.waitForFunction(s => document.querySelector('#toast').textContent.includes(s), n, {timeout: 10000});
+      const t = await page.textContent('#toast');
+      check(`16-bit fixture ${n}: opens at 16 bit, ${w}x${h}`, t.includes(`${w}×${h}  ·  16-bit`), t);
+    }
+    await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+    await page.setInputFiles('#file', path.join(FIX, 'png16-adobe-icc.png'));
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('png16-adobe-icc.png'), null, {timeout: 10000});
+    const t8 = await page.textContent('#toast');
+    check('Non-sRGB PNG opens at 8 bit and the note says why', t8.includes('opened in 8-bit') && t8.includes('not sRGB') && !t8.includes('16-bit'), t8);
+    await page.evaluate(() => useChart());
+    noNewErrors('16-bit fixtures', e1);
+  }
+
   // 13. Retina (22): the scope accumulation textures must fit the GPU, or the vectorscope goes blank.
   {
     const hd = await browser.newContext({viewport: {width: 1440, height: 900}, deviceScaleFactor: 2}), p2 = await hd.newPage(); watch(p2);
@@ -421,7 +444,26 @@ try {
     check('mode persists across reload (Simple)', await sp.evaluate(() => document.body.classList.contains('simple')));
     noNewErrors('simple mode', e0); e0 = errors.length; await sc.close();
   }
+// 13a. Resolve hand-off: same mode as the app (Simple by default) with Apply and Cancel; black bars do not count in frame statistics.
+{ const rc = await browser.newContext({viewport: {width: 1200, height: 800}});
+  await rc.addInitScript(() => { window.webkit = {messageHandlers: {resolve: {postMessage: async () => ''}}}; localStorage.ghUI = 'simple'; });
+  const rp = await rc.newPage(); await rp.goto(BASE + (BASE.includes('?') ? '&' : '?') + 'resolve', {waitUntil: 'load'}); await rp.waitForFunction(() => typeof noBars === 'function' && typeof RESOLVE !== 'undefined');
+  check('Resolve hand-off opens in Simple with Auto grade, the mode switch, Cancel and Apply', await rp.evaluate(() => document.body.classList.contains('simple') && document.body.classList.contains('resolve')
+    && ['#autoBtn', '#modeSw', '#cancelRes', '#applyRes'].every(q => document.querySelector(q).getBoundingClientRect().width > 0) && document.querySelector('#exportBtn').getBoundingClientRect().width === 0));
+  check('Black bars are left out of frame statistics', await rp.evaluate(() => { const px = new Float32Array(SW*SH*4);
+    for(let y = 0; y < SH; y++) for(let x = SW>>2; x < SW>>1; x++) px.fill(.5, (y*SW + x)*4, (y*SW + x)*4 + 3);
+    const l = levels(px), dark = new Float32Array(SW*SH*4); const lifted = px.map((v, i) => i % 4 < 3 && v === 0 ? .015 : v), m = levels(lifted); return Math.abs(l.p2 - 50) < .1 && l.black === 0 && Math.abs(m.p2 - 50) < .1 && noBars(dark) === dark; }));
+  await rc.close(); }
 // 13b. autoGrade on a video samples several frames (5 seeks + the restore seek), still one undo step.
+const sc2 = () => browser.newContext({viewport: {width: 1200, height: 800}}); // no bridge
+// Frame readout: letterbox/pillarbox bars are not picture, so Crushed and Median ignore them (a vertical clip on 16:9 used to read 50% crushed).
+{ const e0 = errors.length; const bp = await ctx.newPage(); watch(bp); await bp.goto(BASE); await bp.waitForFunction(() => typeof METER === 'object' && typeof setSource === 'function');
+  const r = await bp.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#808080'; g.fillRect(80, 0, 160, 240); setSource(c, 320, 240); draw();
+    return {crush: METER.get('crush') && METER.get('crush')[1], med: METER.get('med') && METER.get('med')[1]}; });
+  check('Frame readout ignores pillarbox bars: no crush on a mid-grey picture', r.crush === '0.0%', JSON.stringify(r));
+  noNewErrors('frame readout', e0); await bp.close(); }
+
 if(VIDEO && fs.existsSync(VIDEO)){ const p = await ctx.newPage(); watch(p); const e0 = errors.length;
   await p.goto(BASE, {waitUntil: 'load'}); await p.waitForFunction(() => typeof autoGrade === 'function', null, {timeout: 60000});
   await p.setInputFiles('#file', VIDEO); await p.waitForFunction(() => !!video && video.readyState >= 2 && video.duration > 0, null, {timeout: 60000});

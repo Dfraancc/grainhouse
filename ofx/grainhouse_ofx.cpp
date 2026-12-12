@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -26,6 +27,9 @@
 #include "ofxsImageEffect.h"
 #include "ghcore.h"
 #include "gheffects.h"
+#ifdef GH_METAL
+#include "ghmetal.h" // macOS only: build.sh defines GH_METAL, the Win64 CMake build never does
+#endif
 
 namespace fs = std::filesystem;
 static const int kMaxFrameWidth = 2048; // the editor preview needs no more; keeps the hand-off file small
@@ -89,9 +93,22 @@ static void killEditor(Proc &p, long appPid) { if (appPid > 1) kill((pid_t)appPi
 static void closeProc(Proc &) {}
 #endif
 
-struct Frame { int w = 0, h = 0; std::vector<uint16_t> rgb; }; // half floats, bottom row first like OFX
+using gh::Frame;
 
-struct Lut { int N = 0; std::vector<float> data; };
+// Which path renders: one line per path and process in <Grainhouse folder>/node.log (path, size, ms), so Resolve's choice can be read
+// without a render. Never per frame; any failure to write is ignored.
+static void logPath(bool metal, int W, int H, double ms) {
+    static std::atomic<bool> done[2];
+    if (done[metal].exchange(true)) return;
+    try {
+        std::error_code ec; fs::path d = workRoot().parent_path(); fs::create_directories(d, ec);
+        char line[160]; time_t t = time(nullptr); char ts[24]; strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", localtime(&t));
+        snprintf(line, sizeof line, "%s pid %lu path %s size %dx%d first frame %.1f ms\n", ts, selfPid(), metal ? "metal" : "cpu", W, H, ms);
+        std::ofstream(d / "node.log", std::ios::app) << line;
+    } catch (...) {}
+}
+
+struct Lut { int N = 0; std::vector<float> data; uint64_t id = 0; }; // id: new for every decoded LUT, so the GPU copy is reused until it changes
 
 static std::string readFile(const fs::path &p) {
     std::ifstream f(p, std::ios::binary);
@@ -101,21 +118,7 @@ static std::string readFile(const fs::path &p) {
 // Box-downscales an RGBA float OFX image into half-float RGB.
 static Frame grab(OFX::Image &img) {
     OfxRectI b = img.getBounds();
-    int W = b.x2 - b.x1, H = b.y2 - b.y1, s = std::max(1, (W + kMaxFrameWidth - 1) / kMaxFrameWidth);
-    Frame f; f.w = W / s; f.h = H / s;
-    if (f.w <= 0 || f.h <= 0) return Frame();
-    f.rgb.resize((size_t)f.w * f.h * 3);
-    for (int y = 0; y < f.h; y++)
-        for (int x = 0; x < f.w; x++) {
-            float acc[3] = {0, 0, 0};
-            for (int dy = 0; dy < s; dy++) {
-                const float *p = (const float *)img.getPixelAddress(b.x1 + x * s, b.y1 + y * s + dy);
-                for (int dx = 0; p && dx < s; dx++, p += 4)
-                    for (int k = 0; k < 3; k++) acc[k] += p[k];
-            }
-            for (int k = 0; k < 3; k++) f.rgb[((size_t)y * f.w + x) * 3 + k] = gh::toHalf(acc[k] / (s * s));
-        }
-    return f;
+    return gh::grabFrame(b.x2 - b.x1, b.y2 - b.y1, kMaxFrameWidth, [&](int y) { return (const float *)img.getPixelAddress(b.x1, b.y1 + y); });
 }
 
 class GrainhousePlugin : public OFX::ImageEffect {
@@ -146,14 +149,56 @@ public:
         lutP_->getValue(text);
         std::lock_guard<std::mutex> lock(m_);
         if (text != lutText_) {
-            auto l = std::make_shared<Lut>();
+            static std::atomic<uint64_t> ids{0};
+            auto l = std::make_shared<Lut>(); l->id = ++ids;
             lut_ = gh::decodeLut(text, l->N, l->data) ? l : nullptr;
             lutText_ = text;
         }
         return lut_;
     }
 
+#ifdef GH_METAL
+    // Resolve hands id<MTLBuffer>s and its own command queue: the effects render on the GPU, no CPU round trip.
+    void renderMetal(const OFX::RenderArguments &args) {
+        std::unique_ptr<OFX::Image> dst(dst_->fetchImage(args.time)), src(src_->fetchImage(args.time));
+        if (!dst || !src) OFX::throwSuiteStatusException(kOfxStatFailed);
+        OfxRectI w = args.renderWindow, sb = src->getBounds(), db = dst->getBounds();
+        int W = w.x2 - w.x1, H = w.y2 - w.y1;
+        if (W <= 0 || H <= 0) return;
+        int sr = src->getRowBytes(), dr = dst->getRowBytes();
+        if (sr <= 0 || dr <= 0 || !src->getPixelData() || !dst->getPixelData()) OFX::throwSuiteStatusException(kOfxStatErrImageFormat);
+        { std::lock_guard<std::mutex> lock(m_); // the button asked for a frame: read this one back from the GPU, once
+          if (wantFrame_) { std::vector<float> px; // whole input image, as the CPU path grabs it
+              int bw = sb.x2 - sb.x1, bh = sb.y2 - sb.y1;
+              if (gh::metalReadback(args.pMetalCmdQ, src->getPixelData(), (size_t)sr, bw, bh, px)) {
+                  cache_ = gh::grabFrame(bw, bh, kMaxFrameWidth, [&](int y) { return px.data() + (size_t)y * bw * 4; }); wantFrame_ = false; } } }
+        auto lut = currentLut();
+        float amt = (float)amount_->getValueAtTime(args.time);
+        gh::Fx fx;
+        if (lut && fx_->getValueAtTime(args.time)) {
+            std::string grade; gradeP_->getValue(grade);
+            fx = gh::parseFx(grade);
+            if (grainOv_->getValueAtTime(args.time)) fx.grain = (float)grain_->getValueAtTime(args.time);
+        }
+        size_t so = (size_t)(w.y1 - sb.y1) * sr + (size_t)(w.x1 - sb.x1) * 16, dof = (size_t)(w.y1 - db.y1) * dr + (size_t)(w.x1 - db.x1) * 16;
+        if (!gh::metalRender(args.pMetalCmdQ, src->getPixelData(), so, (size_t)sr, dst->getPixelData(), dof, (size_t)dr, W, H,
+                             lut ? lut->data.data() : nullptr, lut ? lut->N : 0, lut ? lut->id : 0, fx, amt, (float)args.time))
+            OFX::throwSuiteStatusException(kOfxStatFailed);
+    }
+#endif
+
     void render(const OFX::RenderArguments &args) override {
+        auto t0 = std::chrono::steady_clock::now();
+        OfxRectI rw = args.renderWindow;
+        auto ms = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+#ifdef GH_METAL
+        if (args.isEnabledMetalRender) { renderMetal(args); logPath(true, rw.x2 - rw.x1, rw.y2 - rw.y1, ms()); return; }
+#endif
+        renderCpu(args);
+        logPath(false, rw.x2 - rw.x1, rw.y2 - rw.y1, ms());
+    }
+
+    void renderCpu(const OFX::RenderArguments &args) {
         std::unique_ptr<OFX::Image> dst(dst_->fetchImage(args.time)), src(src_->fetchImage(args.time));
         if (!dst || !src) OFX::throwSuiteStatusException(kOfxStatFailed);
         if (src->getPixelDepth() != OFX::eBitDepthFloat || src->getPixelComponents() != OFX::ePixelComponentRGBA)
@@ -274,6 +319,9 @@ void GrainhouseFactory::describe(OFX::ImageEffectDescriptor &desc) {
     desc.setRenderTwiceAlways(false);
     desc.setSupportsMultipleClipPARs(false);
     desc.setRenderThreadSafety(OFX::eRenderFullySafe);
+#ifdef GH_METAL
+    desc.setSupportsMetalRender(true); // CPU render stays: the host picks it when Metal is off
+#endif
 }
 
 void GrainhouseFactory::describeInContext(OFX::ImageEffectDescriptor &desc, OFX::ContextEnum) {

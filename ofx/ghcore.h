@@ -105,4 +105,26 @@ inline void applyLut(const float *lut, int N, const float in[3], float out[3]) {
     for (int k = 0; k < 3; k++) out[k] = w0 * c000[k] + w1 * a[k] + w2 * c[k] + w3 * c111[k];
 }
 
+// The hand-off frame ("Open full editor"): RGBA float rows -> half-float RGB, box-downscaled to at most maxW wide. row(y) is the
+// address of row y of the W x H window (hosts may pad or flip rows), so the same code serves OFX images and a Metal read-back.
+struct Frame { int w = 0, h = 0; std::vector<uint16_t> rgb; }; // half floats, bottom row first like OFX
+template <class RowFn> inline Frame grabFrame(int W, int H, int maxW, RowFn row) {
+    int s = std::max(1, (W + maxW - 1) / maxW);
+    Frame f; f.w = W / s; f.h = H / s;
+    if (f.w <= 0 || f.h <= 0) return Frame();
+    f.rgb.resize((size_t)f.w * f.h * 3);
+    for (int y = 0; y < f.h; y++)
+        for (int x = 0; x < f.w; x++) {
+            float acc[3] = {0, 0, 0};
+            for (int dy = 0; dy < s; dy++) {
+                const float *p = row(y * s + dy);
+                if (p) p += (size_t)x * s * 4;
+                for (int dx = 0; p && dx < s; dx++, p += 4)
+                    for (int k = 0; k < 3; k++) acc[k] += p[k];
+            }
+            for (int k = 0; k < 3; k++) f.rgb[((size_t)y * f.w + x) * 3 + k] = toHalf(acc[k] / (s * s));
+        }
+    return f;
+}
+
 } // namespace gh

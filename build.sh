@@ -41,6 +41,8 @@ PLIST
 V=$(cat VERSION) # release version, see make_release.sh
 plutil -replace CFBundleShortVersionString -string "$V" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$V" "$APP/Contents/Info.plist"
+C=$(git rev-parse --short HEAD 2>/dev/null || true); if [[ -n "$C" ]] && ! git diff --quiet HEAD 2>/dev/null; then C="$C-dirty"; fi # build commit for the window title; none without git
+[[ -n "$C" ]] && plutil -insert GHCommit -string "$C" "$APP/Contents/Info.plist"
 plutil -insert GHTelemetryURL -string "${GH_TELEMETRY_URL-https://grainhouse-usage.c881951.workers.dev}" "$APP/Contents/Info.plist" # usage-count Worker (server/); GH_TELEMETRY_URL= builds with it off
 codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 echo "built $APP"
@@ -49,7 +51,8 @@ echo "built $APP"
 OFX=Grainhouse.ofx.bundle
 rm -rf "$OFX"; mkdir -p "$OFX/Contents/MacOS"
 CXX=(clang++ -std=c++17 -O3 -fno-math-errno -arch arm64 -arch x86_64 -mmacosx-version-min=10.15 -Iofx -Iofx/openfx/include -Iofx/openfx/Support/include)
-"${CXX[@]}" -fvisibility=hidden -bundle ofx/grainhouse_ofx.cpp ofx/openfx/Support/Library/*.cpp -lz -o "$OFX/Contents/MacOS/Grainhouse.ofx"
+METAL=(-DGH_METAL -fobjc-arc ofx/ghmetal.mm -framework Metal -framework Foundation) # GPU render on Resolve's Metal buffers (ofx/ghmetal.mm); the Win64 CMake build has none
+"${CXX[@]}" "${METAL[@]}" -fvisibility=hidden -bundle ofx/grainhouse_ofx.cpp ofx/openfx/Support/Library/*.cpp -lz -o "$OFX/Contents/MacOS/Grainhouse.ofx"
 cat > "$OFX/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -68,7 +71,7 @@ if [[ "${1:-}" == "--test" ]]; then
   "$APP/Contents/MacOS/Grainhouse" --selftest
   # Resolve hand-off without Resolve: fake node files in, app grades and applies, node code decodes the result.
   # Run it for Rec.709 data (0) and S-Log3 (2): the second exercises the camera decode table the node uses for halation and bloom.
-  B=$(mktemp -d); "${CXX[@]}" ofx/test_core.cpp -lz -o "$B/test_core"
+  B=$(mktemp -d); "${CXX[@]}" "${METAL[@]}" ofx/test_core.cpp -lz -o "$B/test_core"
   for IN in 0 2; do
     T=$(mktemp -d)
     "$B/test_core" make "$T" $IN
