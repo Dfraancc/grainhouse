@@ -99,6 +99,10 @@ details.rl:first-of-type{border-top:0}
 details.rl summary{cursor:pointer;display:grid;grid-template-columns:10ch minmax(0,1fr) auto;gap:16px;list-style:none}
 details.rl summary::-webkit-details-marker{display:none}
 details.rl summary .v{color:var(--acc)}
+.revs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin:0 0 24px}
+.rev{margin:0;border:1px solid var(--line);border-radius:10px;padding:20px;background:var(--bg1)}
+.rev .st{color:var(--acc);letter-spacing:2px}.rev p{margin:8px 0 12px;color:var(--t1);white-space:pre-line;overflow-wrap:anywhere}
+.rev footer{margin:0;padding:0;border:0;font:12px var(--mono);color:var(--t3)}.rev footer a{color:var(--t2)}
 details.rl pre{margin:8px 0 4px;white-space:pre-wrap;word-break:break-word;color:var(--t2);font:inherit}
 
 /* how it works */
@@ -129,7 +133,7 @@ footer p{margin:0}
   .cols,.split,.two{grid-template-columns:1fr}
   .flow,.plat{grid-template-columns:1fr}
   .strip{grid-template-columns:1fr 1fr}.strip>div:nth-child(3){border-left:0}.strip>div:nth-child(n+3){border-top:1px solid var(--line)}
-  .hero{padding-top:48px}.bar nav a:nth-child(n+2):nth-child(-n+3){display:none}.bar .wrap{gap:12px}
+  .hero{padding-top:48px}.bar nav a:nth-child(n+2):nth-child(-n+4){display:none}.bar .wrap{gap:12px}
   .btn{min-width:0;flex:1 1 100%}
   .split{gap:24px}.scope{max-width:320px}
 }
@@ -141,7 +145,7 @@ footer p{margin:0}
 <a class="skip" href="#main">Skip to content</a>
 <div class="bar"><div class="wrap">
   <a class="brand" href="#top"><img src="assets/icon-256.png" alt="" width="24" height="24">grainhouse</a>
-  <nav aria-label="Sections"><a href="#activity">activity</a><a href="#how">how it works</a><a href="#numbers">numbers</a><a href="https://github.com/Dfraancc/grainhouse">github</a></nav>
+  <nav aria-label="Sections"><a href="#activity">activity</a><a href="#how">how it works</a><a href="#numbers">numbers</a><a href="#reviews">reviews</a><a href="https://github.com/Dfraancc/grainhouse">github</a></nav>
 </div></div>
 
 <main id="main">
@@ -174,7 +178,7 @@ footer p{margin:0}
   <p class="sub">Read straight from the public GitHub API when this page loads. Nothing here is typed by hand.</p>
   <div class="cols">
     <div class="term" aria-busy="true" id="tCommits">
-      <header><span>~/grainhouse</span><span id="tCommitsS">fetching</span></header>
+      <header><span id="repoV">~/grainhouse</span><span id="tCommitsS">fetching</span></header>
       <div class="body"><p class="prompt">git log --oneline -n 12 origin/main</p><div id="commits"><span class="note">loading commits…</span></div></div>
     </div>
     <div class="stack">
@@ -250,6 +254,13 @@ a hung editor is detected by a heartbeat file and closed; the node stays unchang
     <div><b>DaVinci Resolve</b><span>OpenFX node, Color page. Restart Resolve after installing.</span></div>
   </div>
 </div></section>
+
+<section id="reviews" aria-labelledby="h-rev"><div class="wrap">
+  <h2 id="h-rev">reviews <span class="c" id="revAvg">// from people who use it</span></h2>
+  <p class="sub">Written on GitHub, shown here after approval. You need a free GitHub account.</p>
+  <div class="revs" id="revs" aria-live="polite"><span class="note">loading reviews…</span></div>
+  <a class="btn" style="max-width:280px" href="https://github.com/Dfraancc/grainhouse/issues/new?template=review.yml"><b>Write a review</b><small>opens a short form on GitHub</small></a>
+</div></section>
 </main>
 
 <footer><div class="wrap">
@@ -317,7 +328,7 @@ async function ci(){
 async function issues(){
   const box = $('#issues');
   try {
-    const list = (await gh('/issues?state=open&per_page=30')).d.filter(i => !i.pull_request).sort((a, b) => a.number - b.number);
+    const list = (await gh('/issues?state=open&per_page=100')).d.filter(i => !i.pull_request && !i.labels.some(l => l.name === 'review')).sort((a, b) => a.number - b.number);
     $('#sIss').textContent = list.length; $('#tIssS').textContent = list.length + ' open';
     box.replaceChildren();
     if(!list.length) box.append(el('span', 'note', 'no open issues'));
@@ -334,7 +345,8 @@ async function issues(){
 async function releases(){
   const box = $('#rels');
   try {
-    const list = (await gh('/releases?per_page=8')).d.filter(r => !r.draft);
+    const list = (await gh('/releases?per_page=100')).d.filter(r => !r.draft);
+    const dl = list.flatMap(r => r.assets).filter(a => /\.(pkg|exe)$/i.test(a.name)).reduce((n, a) => n + a.download_count, 0);
     box.replaceChildren(); $('#tRelS').textContent = list.length + ' releases';
     const latest = list.find(r => !r.prerelease);
     if(latest){
@@ -342,9 +354,10 @@ async function releases(){
       const pkg = asset(/\.pkg$/i), exe = asset(/\.exe$/i);
       $('#dlMac').href = pkg ? pkg.browser_download_url : latest.html_url; if(pkg) $('#dlMacS').textContent = `${pkg.name} · ${mb(pkg)} · macOS 13+`;
       $('#dlWin').href = exe ? exe.browser_download_url : latest.html_url; $('#dlWinS').textContent = exe ? `${exe.name} · ${mb(exe)} · x64` : 'installer is attached to the next release';
-      const r = $('#rel'); r.replaceChildren(`latest release ${latest.tag_name} · ${rel(latest.published_at)} · `); const a = el('a', null, 'all releases'); a.href = `https://github.com/${REPO}/releases`; r.append(a);
+      const r = $('#rel'); r.replaceChildren(`latest release ${latest.tag_name} · ${rel(latest.published_at)} · `); const a = el('a', null, 'all releases'); a.href = `https://github.com/${REPO}/releases`;
+      const n = el('span', null, `${dl.toLocaleString('en')} ${dl === 1 ? 'download' : 'downloads'}`); n.title = 'Installer downloads from GitHub, all versions'; r.append(n, ' · ', a);
     }
-    for(const r of list){
+    for(const r of list.slice(0, 8)){
       const d = el('details', 'rl'), s = el('summary');
       s.append(el('span', 'v', r.tag_name), el('span', 'm', r.name && r.name !== r.tag_name ? r.name : ''), el('span', 'note', rel(r.published_at)));
       d.append(s, el('pre', null, (r.body || 'No notes.').trim().split('\n').slice(0, 14).join('\n'))); box.append(d);
@@ -352,7 +365,28 @@ async function releases(){
   } catch(e){ fail(box, e); $('#rel').textContent = 'latest release: see GitHub releases'; }
   done('#tRel');
 }
-commits(); ci(); issues(); releases();
+// Reviews are issues from the review form. The form sets "review"; only the owner can add "published", so nothing shows unapproved.
+async function reviews(){
+  const box = $('#revs');
+  try {
+    const part = (b, h) => ((b || '').replace(/\r/g, '').split('### ').find(s => s.startsWith(h + '\n')) || '').slice(h.length).trim().replace(/^_No response_$/, '');
+    const list = (await gh('/issues?state=all&labels=review,published&per_page=30')).d.map(i => ({i, stars: parseInt(part(i.body, 'Rating')), text: part(i.body, 'Review'), setup: part(i.body, 'Setup')}))
+      .filter(r => r.stars >= 1 && r.stars <= 5 && r.text);
+    box.replaceChildren();
+    if(!list.length) return box.append(el('span', 'note', 'No reviews yet. Be the first.'));
+    $('#revAvg').textContent = `// ${(list.reduce((n, r) => n + r.stars, 0) / list.length).toFixed(1)} of 5 from ${list.length} ${list.length === 1 ? 'review' : 'reviews'}`;
+    for(const r of list){
+      const c = el('article', 'rev'), st = el('div', 'st', '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars)), f = el('footer'), a = el('a', null, r.i.user.login);
+      st.setAttribute('role', 'img'); st.setAttribute('aria-label', `${r.stars} of 5 stars`); a.href = r.i.html_url;
+      f.append(a, `${r.setup ? ' · ' + r.setup : ''} · ${rel(r.i.created_at)}`); c.append(st, el('p', null, r.text), f); box.append(c);
+    }
+  } catch(e){ fail(box, e); }
+}
+// VERSION on main goes up with every commit (.githooks/pre-commit).
+async function version(){
+  try { const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/VERSION`), v = (await r.text()).trim(); if(r.ok && /^\d+\.\d+\.\d+$/.test(v)) $('#repoV').textContent = `~/grainhouse  v${v}`; } catch {}
+}
+commits(); ci(); issues(); releases(); reviews(); version();
 </script>
 </body>
 </html>

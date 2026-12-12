@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Every commit gets a new patch version in VERSION, so every push to GitHub shows a new one (README badge, website, window title).
+# Turn it on once per clone: git config core.hooksPath .githooks
+# Skipped when VERSION is already staged (a release sets it), and for "git commit <paths>": that uses a temporary index.
+set -e
+[[ ${GIT_INDEX_FILE:-} == *next-index* ]] && exit 0
+git diff --cached --quiet -- VERSION || exit 0
+V=$(git show :VERSION)
+[[ $V =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || exit 0
+echo "${V%.*}.$(( ${V##*.} + 1 ))" > VERSION
+git add VERSION

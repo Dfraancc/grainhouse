@@ -1,0 +1,24 @@
+name: Review
+description: Tell others how Grainhouse works for you. Reviews appear on the website after approval.
+title: "Review"
+labels: ["review"]
+body:
+  - type: dropdown
+    id: rating
+    attributes:
+      label: Rating
+      options: ["5 - great", "4 - good", "3 - okay", "2 - poor", "1 - bad"]
+    validations:
+      required: true
+  - type: textarea
+    id: review
+    attributes:
+      label: Review
+      description: A few sentences are enough. Your GitHub name and this text are public.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: "Optional, for example: MacBook Pro M3, Resolve 21"
