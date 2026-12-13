@@ -47,7 +47,7 @@ h1{font-size:clamp(54px,7.5vw,110px)}h2{font-size:clamp(42px,6vw,84px)}h3{font-s
 @keyframes plop{from{transform:scale(.2) rotate(-50deg)}}
 .ba{position:relative;margin:0;background:#8b8b86;border-radius:var(--cut);overflow:hidden;aspect-ratio:var(--ar,11/13);z-index:1;touch-action:pan-y;cursor:ew-resize;--p:50%;user-select:none}
 .ba img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}.ba img+img{clip-path:inset(0 0 0 var(--p))}
-.ba::after{content:"";position:absolute;top:0;bottom:0;left:var(--p);width:4px;margin-left:-2px;background:var(--paper)}
+.ba::after{content:"";position:absolute;top:0;bottom:0;left:var(--p);width:4px;margin-left:-2px;background:var(--paper);pointer-events:none}
 .ba i{position:absolute;top:50%;left:var(--p);width:56px;height:56px;margin:-28px;border-radius:50%;background:var(--paper);z-index:1;pointer-events:none;display:grid;place-items:center}.ba i svg{width:32px;height:32px;fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ba input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.ba:has(:focus-visible){outline:3px solid var(--blue);outline-offset:3px}
 .ba b{position:absolute;bottom:16px;padding:4px 12px;border-radius:var(--cut-s);background:var(--paper);font-size:15px;font-weight:600;pointer-events:none}.ba b:nth-of-type(1){left:16px}.ba b:nth-of-type(2){right:16px}
@@ -103,7 +103,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
 .mo .wd{display:inline-block;opacity:0;transform:translateY(.7em) rotate(7deg)}.mo .in .wd{opacity:1;transform:none;transition:opacity .2s,transform .7s var(--boing);transition-delay:calc(var(--n)*55ms + var(--dl,0s))}
 .mo .up{opacity:0;transform:translateY(64px) rotate(var(--tilt,0deg))}.mo .up.in{opacity:1;transform:none;transition:opacity .25s,transform .8s var(--ease);transition-delay:var(--dl,0s)}
 .mo .poster .ui img{translate:0 120px}.mo .poster.in .ui img{translate:0 0;transition:translate .9s calc(var(--dl,0s) + .15s) var(--ease)}
-.mo .ba.in{animation:sweep 1.5s calc(var(--dl,0s) + .35s) cubic-bezier(.6,0,.2,1) both}@keyframes sweep{0%{--p:100%}62%{--p:26%}100%{--p:50%}}
+.mo .ba.in{animation:sweep 1.5s calc(var(--dl,0s) + .35s) cubic-bezier(.6,0,.2,1) backwards}@keyframes sweep{0%{--p:100%}62%{--p:26%}100%{--p:50%}}
 .mo .band div{animation:band 26s linear infinite}.mo .band:hover div{animation-play-state:paused}@keyframes band{to{transform:translateX(-100%)}}
 .mo .btn:hover{transform:rotate(-1.5deg) scale(1.03)}.mo .btn:active{transform:scale(.97)}
 
