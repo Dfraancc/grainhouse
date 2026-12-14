@@ -41,7 +41,7 @@ h1{font-size:clamp(54px,7.5vw,110px)}h2{font-size:clamp(42px,6vw,84px)}h3{font-s
 
 .hero{position:relative;padding:48px 0 96px;overflow-x:clip}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:56px;align-items:center}
-.hero .lede{margin:32px 0}.dl{display:flex;flex-wrap:wrap;gap:12px}.rel{margin-top:20px;font-size:15px;color:var(--soft)}
+.hero .lede{margin:32px 0}.dl{display:flex;flex-wrap:wrap;gap:12px}.rel{margin-top:20px;font-size:15px;color:var(--soft)}.beta b{border:1.5px solid var(--ink);border-radius:8px;padding:2px 8px;margin-right:8px;color:var(--ink);font-weight:600}
 .stage{position:relative;padding:24px 8px 24px 24px}
 .st{position:absolute;width:var(--w);aspect-ratio:1;z-index:2;cursor:grab;touch-action:none;translate:var(--x,0) var(--y,0);rotate:var(--r,0deg);animation:plop .6s var(--boing) backwards;animation-delay:var(--d,0s)}.st:active{cursor:grabbing}.st.back{z-index:0}
 @keyframes plop{from{transform:scale(.2) rotate(-50deg)}}
@@ -127,6 +127,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
     <h1>Make your footage look like film</h1>
     <p class="lede">A free colour grading node for DaVinci Resolve. One click fixes the light and the skin, then you pick the film</p>
     <div class="dl"><a class="btn main" data-dl="mac" href="https://github.com/Dfraancc/grainhouse/releases/latest">Download for Mac</a><a class="btn" data-dl="win" href="https://github.com/Dfraancc/grainhouse/releases/latest">Download for Windows</a></div>
+    <p class="rel beta"><b>Beta</b>Still a test and may not work as wanted. <a href="https://github.com/Dfraancc/grainhouse/issues/new?template=bug.yml">Report a problem</a></p>
     <p class="rel" id="rel" aria-live="polite">Mac with macOS 13 or newer, Windows on x64</p>
     <p class="rel" style="margin-top:4px"><a href="#mac">First time on a Mac? Four short steps</a></p>
   </div>
@@ -198,6 +199,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
   <h2>Good questions</h2>
   <div>
     <details open><summary>Is it really free?</summary><p>Yes. No trial, no watermark, no account.</p></details>
+    <details><summary>What does beta mean?</summary><p>Grainhouse is still being tested. Most things work, but some may not work as wanted, so keep a copy of anything important. When something breaks, <a href="https://github.com/Dfraancc/grainhouse/issues/new?template=bug.yml">report it on GitHub</a> and it gets fixed.</p></details>
     <details><summary>Do I have to shoot log?</summary><p>No. Rec.709 pictures and clips work too. With log, Grainhouse reads the camera profile from the file when it can, and you can always set it by hand.</p></details>
     <details><summary>Can I use it without Resolve?</summary><p>Yes. The editor opens pictures and videos on its own and exports stills and .cube LUTs you can load elsewhere.</p></details>
     <details><summary>Does it work on Windows?</summary><p>Yes, on x64. On a Mac the node renders on the GPU, on Windows it uses the processor.</p></details>
@@ -222,7 +224,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
 </section>
 </main>
 
-<footer class="end"><div class="wrap"><span>Made by Daniel Franc</span><a href="https://github.com/Dfraancc/grainhouse">GitHub</a><a href="https://github.com/Dfraancc/grainhouse/blob/main/LICENSE">Licence</a><span>Portraits: Unsplash</span></div></footer>
+<footer class="end"><div class="wrap"><span>Made by Daniel Franc</span><a href="https://github.com/Dfraancc/grainhouse/issues/new?template=bug.yml">Report a problem</a><a href="https://github.com/Dfraancc/grainhouse">GitHub</a><a href="https://github.com/Dfraancc/grainhouse/blob/main/LICENSE">Licence</a><span>Portraits: Unsplash</span></div></footer>
 <noscript><p class="wrap note">The film picker, changelog and reviews need JavaScript. Downloads are on <a href="https://github.com/Dfraancc/grainhouse/releases/latest">GitHub</a>.</p></noscript>
 <script>
 const REPO = 'Dfraancc/grainhouse', API = 'https://api.github.com/repos/' + REPO, $ = s => document.querySelector(s);

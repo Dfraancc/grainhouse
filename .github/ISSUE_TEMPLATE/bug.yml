@@ -1,0 +1,22 @@
+name: Report a problem
+description: Grainhouse is a beta test. Tell me what does not work.
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong
+      description: What you did, what happened and what you expected. Your GitHub name and this text are public.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Version and system
+      description: "The app fills this in. For example: Grainhouse 1.4.4, macOS 15.2, Resolve 21"
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Optional, drag a picture here. It will be public.
