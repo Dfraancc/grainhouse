@@ -81,7 +81,7 @@ details.rl{border-width:2px}details.rl:last-child{border-width:2px 0}details.rl 
 .last{position:relative;margin-top:128px;background:var(--yellow);padding:120px 0;overflow:hidden}.last .wrap{position:relative;z-index:3;display:grid;gap:32px;justify-items:start}
 footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap{display:flex;flex-wrap:wrap;gap:8px 40px}
 
-.band{display:flex;overflow:hidden;background:var(--ink);color:var(--paper);padding:20px 0;rotate:-1.2deg;width:104%;margin-left:-2%}.band div{flex:none;display:flex;align-items:center;gap:36px;padding-right:36px;font:900 clamp(28px,3.4vw,48px)/1 var(--disp);letter-spacing:-.04em;white-space:nowrap}.band svg{width:.9em;height:.9em;flex:none}
+
 
 .mac{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;counter-reset:m}.mac li{counter-increment:m;display:flex;flex-direction:column;gap:12px;padding:28px;border-radius:var(--cut);background:var(--c)}.mac h3::before{content:counter(m) " "}.mac p{font-weight:500}
 .sys{margin-top:auto;padding:16px;border-radius:14px;background:#fff;font-size:14px;line-height:1.35;display:grid;gap:10px;min-height:172px;align-content:center}.sys b{overflow-wrap:anywhere}.sys span{color:var(--soft)}.sys i{font-style:normal;font-weight:600;text-align:center;border-radius:8px;padding:8px;background:#e9e9e6}.sys i.y{background:var(--ink);color:var(--paper)}.sys div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -116,7 +116,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
 }
 body, .bar { background: var(--paper) var(--grain); }
 .drawings { position: absolute; pointer-events: none; }
-h1, h2, h3, .btn span, .band div, .nums dt {
+h1, h2, h3, .btn span, .nums dt {
   font-family: var(--hand);
   font-weight: 400;
   text-transform: uppercase;
@@ -187,14 +187,6 @@ a:focus-visible, button:focus-visible { outline-color: var(--wax-blue); }
 .shots .ba:nth-child(3) { rotate: -.6deg; }
 .print { rotate: -1.7deg; }
 
-.band {
-  position: relative; background: var(--yellow) var(--grain); color: var(--ink);
-  clip-path: var(--paper-cut); padding: 14px 0; rotate: -1.4deg;
-}
-.band div { gap: 23px; padding-right: 23px; font-size: clamp(24px, 2.8vw, 38px); }
-.band span:nth-of-type(3n+1) { color: #2636ad; }
-.band span:nth-of-type(3n+2) { color: #9c2a22; }
-.band svg { filter: url(#crayon); }
 
 .head { position: relative; justify-items: start; gap: 18px; }
 .head h2 { rotate: -1.5deg; }
@@ -284,8 +276,6 @@ details, details:last-child, details.rl, details.rl:last-child {
   .mo .st:hover .s { transform: rotate(5deg); transition: transform .24s var(--boing); }
 }
 .mo .btn:active { animation: none; transform: scale(.94); }
-.mo .band div { animation: band 32s linear infinite; }
-.mo .band:hover div { animation-play-state: paused; }
 @keyframes band { to { transform: translateX(-100%); } }
 
 @media (max-width: 960px) {
@@ -427,7 +417,6 @@ details, details:last-child, details.rl, details.rl:last-child {
   </div>
 </div></header>
 
-<div class="band" id="band" aria-hidden="true"></div>
 
 <section id="steps"><div class="wrap">
   <div class="head"><h2>Fix, look, finish</h2><p class="lede">Three steps, one open at a time. Grading with curves, wheels and scopes waits in Pro mode</p></div>
@@ -604,7 +593,6 @@ FILMS.forEach((name, n) => { const b = el('button', null, name), src = `assets/f
   b.onpointerenter = () => { new Image().src = src; };
   b.onclick = () => { $('#print').src = src; $('#print').alt = 'The same portrait on ' + name; document.querySelectorAll('#chips button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; $('#chips').append(b); });
 // The band of films under the hero, twice so that it loops without a gap.
-for(let k = 0; k < 2; k++){ const d = el('div'); FILMS.forEach((f, n) => { d.append(el('span', null, f)); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); s.setAttribute('viewBox', '0 0 100 100'); u.setAttribute('href', '#' + ['sun', 'face', 'leaf', 'spark', 'frame', 'drop'][n % 6]); s.append(u); d.append(s); }); $('#band').append(d); }
 // The Film lab plays by itself until somebody picks a film.
 if(mo){ let n = 1, on = false, stop = false; const lab = $('#film'); new IntersectionObserver(l => { on = l[0].isIntersecting; }, {threshold: .4}).observe(lab);
   ['pointerdown', 'focusin', 'pointerover'].forEach(v => $('#chips').addEventListener(v, () => { stop = true; }));
