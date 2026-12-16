@@ -276,7 +276,6 @@ details, details:last-child, details.rl, details.rl:last-child {
   .mo .st:hover .s { transform: rotate(5deg); transition: transform .24s var(--boing); }
 }
 .mo .btn:active { animation: none; transform: scale(.94); }
-@keyframes band { to { transform: translateX(-100%); } }
 
 @media (max-width: 960px) {
   .hero .wrap { grid-template-columns: minmax(0,1fr); gap: 44px; }
@@ -592,7 +591,6 @@ const FILMS = ["Portra 160", "Portra 400", "Portra 800", "Ektar 100", "Gold 200"
 FILMS.forEach((name, n) => { const b = el('button', null, name), src = `assets/film-${String(n).padStart(2, '0')}.jpg`; b.style.setProperty('--c', `var(--${HUES[n % 7]})`); b.setAttribute('aria-pressed', n === 1);
   b.onpointerenter = () => { new Image().src = src; };
   b.onclick = () => { $('#print').src = src; $('#print').alt = 'The same portrait on ' + name; document.querySelectorAll('#chips button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; $('#chips').append(b); });
-// The band of films under the hero, twice so that it loops without a gap.
 // The Film lab plays by itself until somebody picks a film.
 if(mo){ let n = 1, on = false, stop = false; const lab = $('#film'); new IntersectionObserver(l => { on = l[0].isIntersecting; }, {threshold: .4}).observe(lab);
   ['pointerdown', 'focusin', 'pointerover'].forEach(v => $('#chips').addEventListener(v, () => { stop = true; }));
