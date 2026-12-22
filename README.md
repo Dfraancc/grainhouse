@@ -1,4 +1,4 @@
-<p align="center"><img src="icon.png" width="112" alt="Grainhouse icon"></p>
+<p align="center"><img src="assets/icon-256.png" width="112" alt="Grainhouse icon"></p>
 <h1 align="center">Grainhouse</h1>
 <p align="center">A colour-grading node for DaVinci Resolve, on Mac and Windows: one-click Auto grade, natural skin, film emulation.</p>
 

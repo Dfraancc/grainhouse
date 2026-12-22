@@ -6,11 +6,21 @@
 <title>Grainhouse: make your footage look like film</title>
 <meta name="description" content="Grainhouse is a free colour grading node for DaVinci Resolve. One click fixes light and skin, then you pick the film. macOS (Apple Silicon and Intel) and Windows.">
 <meta name="theme-color" content="#f4efe3">
-<meta property="og:title" content="Grainhouse">
-<meta property="og:description" content="Make your footage look like film. A free colour grading node for DaVinci Resolve">
+<link rel="canonical" href="https://dfraancc.github.io/grainhouse/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Grainhouse">
+<meta property="og:url" content="https://dfraancc.github.io/grainhouse/">
+<meta property="og:title" content="Grainhouse: make your footage look like film">
+<meta property="og:description" content="A free colour grading node for DaVinci Resolve. One click fixes light and skin, then you pick the film. Mac and Windows">
 <meta property="og:image" content="https://dfraancc.github.io/grainhouse/assets/og.jpg">
-<link rel="icon" href="assets/favicon.png">
-<link rel="preload" href="assets/GochiHand-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Make your footage look like film: a portrait, half flat camera log and half graded">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/icon-256.png">
+<link rel="preload" href="assets/GochiHand-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/gabarito-900.woff2" as="font" type="font/woff2" crossorigin>
 <script>if(!matchMedia("(prefers-reduced-motion:reduce)").matches && "IntersectionObserver" in window) document.documentElement.classList.add("mo")</script>
 <style>
 @font-face{font-family:Gabarito;font-weight:900;font-display:swap;src:url(assets/gabarito-900.woff2) format("woff2")} /* Naipe Foundry, SIL OFL 1.1 */
@@ -92,7 +102,7 @@ footer.end{padding:40px 0 56px;font-size:15px;color:var(--soft)}footer.end .wrap
 /* Paper, wax and ink */
 @font-face {
   font-family: "Gochi Hand";
-  src: url(assets/GochiHand-Regular.ttf) format("truetype");
+  src: url(assets/GochiHand-Regular.woff2) format("woff2"), url(assets/GochiHand-Regular.ttf) format("truetype"); /* Juan Pablo del Peral, SIL OFL 1.1, assets/GochiHand-OFL.txt */
   font-display: swap;
 }
 :root {
@@ -125,7 +135,7 @@ h1, h2, h3, .btn span, .nums dt {
 h1, h2, h3, .btn span, .s, .nums dt, .ba-line { filter: url(#crayon); }
 h2 { color: var(--wax-blue); line-height: .96; }
 h3 { color: var(--ink); }
-a:focus-visible, button:focus-visible { outline-color: var(--wax-blue); }
+:focus-visible { outline-color: var(--wax-blue); }
 
 .bar { padding-bottom: 5px; background-image: var(--rule), var(--grain); background-position: bottom, top left; background-size: 159px 5px, auto; background-repeat: repeat-x, repeat; }
 .brand { font-family: var(--disp); }
@@ -217,7 +227,7 @@ a:focus-visible, button:focus-visible { outline-color: var(--wax-blue); }
   font-size: 15px; border: 0; border-radius: 0;
   background: #e8dfcb var(--grain); clip-path: var(--paper-cut);
 }
-.chips button:focus-visible { background-color: var(--yellow); color: var(--ink); }
+.chips button:focus-visible { background-color: var(--yellow); color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
 .flow { gap: 24px; }
 .flow li { padding: 24px; background-color: #e9dfc9; rotate: -1.4deg; }
 .flow li:nth-child(2) { rotate: 1.4deg; background-color: #f4caba; }
@@ -412,7 +422,7 @@ details, details:last-child, details.rl, details.rl:last-child {
     <span class="st" style="--w:25%;--r:8deg;--d:.2s;right:-6%;top:22%"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><use href="#face"/></svg></span>
     <span class="st" style="--w:29%;--r:-5deg;--d:.3s;left:-8%;bottom:14%"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><use href="#house"/></svg></span>
     <span class="st" style="--w:21%;--r:10deg;--d:.4s;right:8%;bottom:-5%"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><use href="#spark"/></svg></span>
-    <figure class="ba"><img src="assets/ba-cyan-log.jpg" alt="Woman with red hair by a turquoise window frame, flat camera log"><img src="assets/ba-cyan-film.jpg" alt="The same picture graded on Portra 400"><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Portra 400</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure>
+    <figure class="ba"><img src="assets/ba-cyan-log.jpg" alt="Woman with red hair by a turquoise window frame, flat camera log" width="1100" height="1300" fetchpriority="high"><img src="assets/ba-cyan-film.jpg" alt="The same picture graded on Portra 400" width="1100" height="1300" fetchpriority="high"><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Portra 400</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure>
   </div>
 </div></header>
 
@@ -420,9 +430,9 @@ details, details:last-child, details.rl, details.rl:last-child {
 <section id="steps"><div class="wrap">
   <div class="head"><h2>Fix, look, finish</h2><p class="lede">Three steps, one open at a time. Grading with curves, wheels and scopes waits in Pro mode</p></div>
   <div class="steps">
-    <article class="poster" style="--c:var(--yellow)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#sun"/></svg><h3>Fix</h3><p>Auto grade sets the light, takes out a colour cast and brings skin to a natural tone</p><div class="ui"><img src="assets/panel-fix.jpg" alt="The Fix panel after Auto grade, with what it changed and four versions to choose from" width="672" height="1100" loading="lazy"></div></article>
-    <article class="poster" style="--c:var(--blue)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#eye"/></svg><h3>Look</h3><p>Glide over a map of looks and your picture changes with you. Between two stars they blend</p><div class="ui"><img src="assets/panel-look.jpg" alt="The Look panel with the current blend and a contact sheet of film stocks on your picture" width="672" height="1100" loading="lazy"></div></article>
-    <article class="poster" style="--c:var(--pink)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#spark"/></svg><h3>Finish</h3><p>Drag one ring for grain and glow, then send the grade back to Resolve or export it</p><div class="ui"><img src="assets/panel-finish.jpg" alt="The Finish panel with contrast, colour and film grain" width="672" height="1100" loading="lazy"></div></article>
+    <article class="poster" style="--c:var(--yellow)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#sun"/></svg><h3>Fix</h3><p>Auto grade sets the light, takes out a colour cast and brings skin to a natural tone</p><div class="ui"><img src="assets/panel-fix.webp" alt="The Fix panel after Auto grade, with what it changed and four versions to choose from" width="672" height="1100" loading="lazy"></div></article>
+    <article class="poster" style="--c:var(--blue)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#eye"/></svg><h3>Look</h3><p>Glide over a map of looks and your picture changes with you. Between two stars they blend</p><div class="ui"><img src="assets/panel-look.webp" alt="The Look panel with the current blend and a contact sheet of film stocks on your picture" width="672" height="1100" loading="lazy"></div></article>
+    <article class="poster" style="--c:var(--pink)"><svg class="s big" viewBox="0 0 100 100" aria-hidden="true"><use href="#spark"/></svg><h3>Finish</h3><p>Drag one ring for grain and glow, then send the grade back to Resolve or export it</p><div class="ui"><img src="assets/panel-finish.webp" alt="The Finish panel with contrast, colour and film grain" width="672" height="1100" loading="lazy"></div></article>
   </div>
 </div></section>
 
@@ -436,12 +446,12 @@ details, details:last-child, details.rl, details.rl:last-child {
 
 <section><div class="wrap">
   <div class="head"><h2>Drag to grade</h2><p class="lede">Photos put into Sony S-Log3, then graded in Grainhouse: Auto grade plus one film</p></div>
-  <div class="shots"><figure class="ba"><img src="assets/ba-denim-log.jpg" alt="Person in a denim jacket by a blue wall, flat camera log" loading=lazy><img src="assets/ba-denim-film.jpg" alt="The same picture graded on Vision3 500T" loading=lazy><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Vision3 500T</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure> <figure class="ba"><img src="assets/ba-lake-log.jpg" alt="Woman with short red hair by a lake, flat camera log" loading=lazy><img src="assets/ba-lake-film.jpg" alt="The same picture graded on Ektar 100" loading=lazy><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Ektar 100</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure> <figure class="ba"><img src="assets/ba-hat-log.jpg" alt="Young man in a black hat, flat camera log" loading=lazy><img src="assets/ba-hat-film.jpg" alt="The same picture graded on Kodachrome 64" loading=lazy><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Kodachrome 64</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure></div>
+  <div class="shots"><figure class="ba"><img src="assets/ba-denim-log.jpg" alt="Person in a denim jacket by a blue wall, flat camera log" width="1000" height="1250" loading="lazy"><img src="assets/ba-denim-film.jpg" alt="The same picture graded on Vision3 500T" width="1000" height="1250" loading="lazy"><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Vision3 500T</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure> <figure class="ba"><img src="assets/ba-lake-log.jpg" alt="Woman with short red hair by a lake, flat camera log" width="1000" height="1250" loading="lazy"><img src="assets/ba-lake-film.jpg" alt="The same picture graded on Ektar 100" width="1000" height="1250" loading="lazy"><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Ektar 100</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure> <figure class="ba"><img src="assets/ba-hat-log.jpg" alt="Young man in a black hat, flat camera log" width="1000" height="1250" loading="lazy"><img src="assets/ba-hat-film.jpg" alt="The same picture graded on Kodachrome 64" width="1000" height="1250" loading="lazy"><svg class="ba-line" viewBox="0 0 14 200" preserveAspectRatio="none" aria-hidden="true"><path d="M7 0 6 28 8 43 5 68 8 91 7 118 9 140 6 166 7 200"/></svg><i><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m11 9-7 7 7 7M21 9l7 7-7 7"/></svg></i><b>S-Log3</b><b>Kodachrome 64</b><input type="range" min="0" max="100" value="50" aria-label="Compare log and graded"></figure></div>
 </div></section>
 
 <section><div class="wrap">
-  <div class="sheet" style="--c:var(--lilac);margin-top:0"><div><h2>A map of 123 looks</h2><p>Cooler is left, warmer is right, punchy is up. No list of LUT names to click through</p></div><img src="assets/ui-map2.jpg" alt="Grainhouse on the Look step: a portrait above a map of looks, with a ring between two of them" width="1800" height="1125" loading="lazy"></div>
-  <div class="sheet" style="--c:var(--orange)"><div><h2>Pro when you need it</h2><p>Wheels, nine curves, a qualifier, waveform and a vectorscope with the skin line. Same grade, more handles</p></div><img src="assets/ui-pro-skin.jpg" alt="Pro mode on the Skin step: viewer, curves, waveform, vectorscope and histogram" width="1800" height="1125" loading="lazy"></div>
+  <div class="sheet" style="--c:var(--lilac);margin-top:0"><div><h2>A map of 123 looks</h2><p>Cooler is left, warmer is right, punchy is up. No list of LUT names to click through</p></div><img src="assets/ui-map2.webp" alt="Grainhouse on the Look step: a portrait above a map of looks, with a ring between two of them" width="1800" height="1125" loading="lazy"></div>
+  <div class="sheet" style="--c:var(--orange)"><div><h2>Pro when you need it</h2><p>Wheels, nine curves, a qualifier, waveform and a vectorscope with the skin line. Same grade, more handles</p></div><img src="assets/ui-pro-skin.webp" alt="Pro mode on the Skin step: viewer, curves, waveform, vectorscope and histogram" width="1800" height="1125" loading="lazy"></div>
 </div></section>
 
 <section id="how"><div class="wrap">
@@ -486,7 +496,7 @@ details, details:last-child, details.rl, details.rl:last-child {
 <section id="reviews"><div class="wrap two">
   <div><h2>Reviews</h2><p class="note" id="revAvg">Written on GitHub, shown after approval</p><div class="revs" id="revs" aria-live="polite" aria-busy="true"><span class="note loading"><svg viewBox="0 0 34 34" aria-hidden="true"><use href="#scribble"/></svg>Loading reviews…</span></div><a class="btn" href="https://github.com/Dfraancc/grainhouse/issues/new?template=review.yml"><span>Write a review</span></a></div>
   <div id="activity"><h2>What is new</h2>
-    <dl class="strip"><div><dt>Version</dt><dd id="sVer">…</dd></div><div><dt>Released</dt><dd id="sLast">…</dd></div><div><dt>Releases</dt><dd id="sCount">…</dd></div><div><dt>Downloads</dt><dd id="sDl">…</dd></div></dl>
+    <dl class="strip"><div><dt>Version</dt><dd id="sVer">…</dd></div><div><dt>Released</dt><dd id="sLast">…</dd></div><div><dt>Releases</dt><dd id="sCount">…</dd></div><div><dt>Installer downloads</dt><dd id="sDl">…</dd></div></dl>
     <div id="rels" aria-busy="true"><span class="note loading"><svg viewBox="0 0 34 34" aria-hidden="true"><use href="#scribble"/></svg>Loading releases…</span></div></div>
 </div></section>
 
@@ -555,7 +565,7 @@ async function reviews(){
       .filter(r => r.stars >= 1 && r.stars <= 5 && r.text);
     box.replaceChildren();
     if(!list.length) box.append(el('span', 'note', 'No reviews yet. Be the first.'));
-    $('#revAvg').textContent = `${(list.reduce((n, r) => n + r.stars, 0) / list.length).toFixed(1)} of 5 from ${list.length} ${list.length === 1 ? 'review' : 'reviews'}`;
+    else $('#revAvg').textContent = `${(list.reduce((n, r) => n + r.stars, 0) / list.length).toFixed(1)} of 5 from ${list.length} ${list.length === 1 ? 'review' : 'reviews'}`;
     for(const r of list){
       const c = el('article', 'rev'), st = el('div', 'st', '★'.repeat(r.stars) + '☆'.repeat(5 - r.stars)), f = el('footer'), a = el('a', null, r.i.user.login);
       st.setAttribute('role', 'img'); st.setAttribute('aria-label', `${r.stars} of 5 stars`); a.href = r.i.html_url;
@@ -582,6 +592,8 @@ if(mo){
   });
   all('.hero h1 span,.stage,.st,.poster,.mac li,.flow li,.shots .ba,.print,.sheet,.last .dl').forEach(e => drop.observe(e));
 }
+// A Windows visitor gets the Windows installer as the leading button.
+if(/Win/i.test((navigator.userAgentData || {}).platform || navigator.platform || navigator.userAgent)) all('.dl').forEach(d => { const [m, w] = d.children; m.classList.remove('main'); w.classList.add('main'); d.prepend(w); });
 // After a Mac download the visitor needs the four steps next.
 all('[data-dl=mac]').forEach(a => a.addEventListener('click', () => setTimeout(() => $('#mac').scrollIntoView({behavior: mo ? 'smooth' : 'auto'}), 400)));
 // Before and after: the range input carries mouse, touch and keyboard.
